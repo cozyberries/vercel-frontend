@@ -1,73 +1,17 @@
-import path from "node:path";
 import React from "react";
 import QRCode from "qrcode";
-import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
-import type { ServiceInvoiceView } from "./view";
+import { Document, Page, Text, View, renderToBuffer } from "@react-pdf/renderer";
+import type { ServiceInvoiceView, TaxInvoiceView } from "./view";
 
-/**
- * Server-only. The monthly Cellstrat tax invoice. Noto Sans (OFL) is embedded because the built-in
- * PDF fonts have no ₹ glyph; the files are traced into the route via next.config.mjs.
- */
-const fontDir = path.join(process.cwd(), "lib/service-invoices/fonts");
-Font.register({
-  family: "NotoSans",
-  fonts: [
-    { src: path.join(fontDir, "NotoSans-Regular.ttf") },
-    { src: path.join(fontDir, "NotoSans-Bold.ttf"), fontWeight: 700 },
-  ],
-});
-Font.registerHyphenationCallback((word) => [word]);
+import { Banners, Lines, PaymentBox, s } from "./pdf-shared";
+import { ReimbursementDocument } from "./pdf-reimbursement";
 
-const BORDER = "#cfcfcf";
-const s = StyleSheet.create({
-  page: { paddingTop: 44, paddingHorizontal: 50, paddingBottom: 40, fontFamily: "NotoSans", fontSize: 9, lineHeight: 1.12, color: "#111" },
-  banner: { textAlign: "center", color: "#b91c1c", fontWeight: 700, fontSize: 14, borderWidth: 1.5, borderColor: "#b91c1c", paddingVertical: 4, marginBottom: 10 },
-  heading: { textAlign: "center", fontSize: 17, fontWeight: 700, lineHeight: 1.3 },
-  sub: { textAlign: "center", fontSize: 7, lineHeight: 1.3, color: "#666", marginTop: 1, marginBottom: 14 },
-  grid: { borderWidth: 0.75, borderColor: BORDER },
-  gridRow: { flexDirection: "row" },
-  cell: { width: "50%", padding: 5 },
-  cellBorderR: { borderRightWidth: 0.75, borderRightColor: BORDER },
-  cellBorderB: { borderBottomWidth: 0.75, borderBottomColor: BORDER },
-  label: { fontSize: 6.5, color: "#666", fontWeight: 700, marginBottom: 2 },
-  name: { fontSize: 11, fontWeight: 700, lineHeight: 1.2 },
-  bold: { fontWeight: 700 },
-  tableWrap: { marginTop: 26, borderWidth: 0.75, borderColor: BORDER },
-  th: { flexDirection: "row", backgroundColor: "#efefef", borderBottomWidth: 0.75, borderBottomColor: BORDER, fontWeight: 700 },
-  tr: { flexDirection: "row", borderBottomWidth: 0.75, borderBottomColor: BORDER },
-  cNo: { width: "6%", padding: 5 },
-  cDesc: { width: "58%", padding: 5, borderLeftWidth: 0.75, borderLeftColor: BORDER },
-  cSac: { width: "14%", padding: 5, borderLeftWidth: 0.75, borderLeftColor: BORDER },
-  cAmt: { width: "22%", padding: 5, textAlign: "right", borderLeftWidth: 0.75, borderLeftColor: BORDER },
-  detail: { fontSize: 7, color: "#555", marginTop: 2 },
-  sumRow: { flexDirection: "row", justifyContent: "flex-end", borderBottomWidth: 0.75, borderBottomColor: BORDER },
-  sumLabel: { width: "78%", padding: 5, textAlign: "right" },
-  sumAmt: { width: "22%", padding: 5, textAlign: "right" },
-  totalRow: { backgroundColor: "#efefef", fontWeight: 700 },
-  words: { padding: 5 },
-  payTitle: { marginTop: 24, marginBottom: 6, fontSize: 7, fontWeight: 700, color: "#555" },
-  payBox: { flexDirection: "row", borderWidth: 0.75, borderColor: BORDER },
-  payText: { width: "70%", padding: 10, justifyContent: "center", lineHeight: 1.2 },
-  payQr: { width: "30%", padding: 8, alignItems: "center", borderLeftWidth: 0.75, borderLeftColor: BORDER },
-  qr: { width: 90, height: 90 },
-  qrCaption: { fontSize: 6, color: "#666", marginTop: 4 },
-  declTitle: { marginTop: 28, fontWeight: 700 },
-  decl: { marginTop: 2, fontSize: 8.5 },
-});
-
-const Lines = ({ lines }: { lines: string[] }) => (
-  <>
-    {lines.map((l, i) => (
-      <Text key={`${i}-${l}`}>{l}</Text>
-    ))}
-  </>
-);
-
-function ServiceInvoiceDocument({ v, qr }: { v: ServiceInvoiceView; qr: string }) {
+/** Server-only. The monthly Cellstrat invoices: the GST tax invoice here, the reimbursement one in pdf-reimbursement.tsx. */
+function ServiceInvoiceDocument({ v, qr }: { v: TaxInvoiceView; qr: string }) {
   return (
     <Document title={`Tax Invoice ${v.invoiceNo}`} author={v.supplier.name}>
       <Page size="A4" style={s.page}>
-        {v.cancelled ? <Text style={s.banner}>CANCELLED</Text> : null}
+        <Banners cancelled={v.cancelled} draft={v.draft} />
         <Text style={s.heading}>TAX INVOICE</Text>
         <Text style={s.sub}>Original for Recipient</Text>
 
@@ -88,6 +32,7 @@ function ServiceInvoiceDocument({ v, qr }: { v: ServiceInvoiceView; qr: string }
               <Text><Text style={s.bold}>Service Period: </Text>{v.servicePeriod}</Text>
               <Text><Text style={s.bold}>Place of Supply: </Text>{v.placeOfSupply}</Text>
               <Text style={s.bold}>Tax payable on reverse charge: No</Text>
+              {v.replaces ? <Text>{v.replaces}</Text> : null}
             </View>
           </View>
           <View style={s.gridRow}>
@@ -134,20 +79,7 @@ function ServiceInvoiceDocument({ v, qr }: { v: ServiceInvoiceView; qr: string }
           <Text style={s.words}><Text style={s.bold}>Amount in words: </Text>{v.amountInWords}</Text>
         </View>
 
-        <Text style={s.payTitle}>PAYMENT DETAILS</Text>
-        <View style={s.payBox}>
-          <View style={s.payText}>
-            <Text><Text style={s.bold}>Account Name: </Text>{v.payment.name}</Text>
-            <Text><Text style={s.bold}>Account Number: </Text>{v.payment.number}</Text>
-            <Text><Text style={s.bold}>Bank, Branch: </Text>{v.payment.bankBranch}</Text>
-            <Text><Text style={s.bold}>IFSC Code: </Text>{v.payment.ifsc}</Text>
-            <Text><Text style={s.bold}>UPI ID: </Text>{v.payment.upiId}</Text>
-          </View>
-          <View style={s.payQr}>
-            <Image src={qr} style={s.qr} />
-            <Text style={s.qrCaption}>Scan to pay with any UPI app</Text>
-          </View>
-        </View>
+        <PaymentBox p={v.payment} qr={qr} />
 
         <Text style={s.declTitle}>Declaration</Text>
         <Text style={s.decl}>We declare that this invoice shows the actual price of the services described and that all particulars are true and correct.</Text>
@@ -159,5 +91,6 @@ function ServiceInvoiceDocument({ v, qr }: { v: ServiceInvoiceView; qr: string }
 export async function renderServiceInvoicePdf(view: ServiceInvoiceView): Promise<Buffer> {
   // The static merchant QR, no amount: the payer types it.
   const qr = await QRCode.toDataURL(view.payment.qrPayload, { margin: 0, width: 400 });
-  return renderToBuffer(<ServiceInvoiceDocument v={view} qr={qr} />);
+  const doc = view.kind === "reimbursement" ? <ReimbursementDocument v={view} qr={qr} /> : <ServiceInvoiceDocument v={view} qr={qr} />;
+  return renderToBuffer(doc);
 }
