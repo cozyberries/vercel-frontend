@@ -46,3 +46,47 @@ export const HSN_DESCRIPTION = "Babies' garments and clothing accessories, knitt
 
 /** GSTR-1 unit quantity code for pieces. */
 export const UQC_PIECES = "PCS-PIECES";
+
+/** Monthly consulting invoice to Cellstrat (service invoices, /admin/services). */
+export const SERVICE_SAC = "998314";
+export const SERVICE_SAC_DESCRIPTION = "Technical services (IT design and development)";
+export const SERVICE_GST_RATE_PERCENT = 18;
+/** First service month (YYYY-MM) the monthly invoice applies to. */
+export const SERVICE_INVOICES_FROM = "2026-09";
+export const SERVICE_TITLE = "Reflexity AI – Architecture and Development";
+export const SERVICE_TAXABLE_PAISE = 150_000_00;
+
+export const SERVICE_SUPPLIER = {
+  legalName: "Cozyberries",
+  addressLines: [
+    "15, CN Enclave, Sultanpalya Main Rd,",
+    "next to BDA Park, Bengaluru 560032",
+    "Karnataka, India",
+  ],
+  stateName: "Karnataka",
+  stateCode: "29",
+  contact: "+91 7411431101",
+} as const;
+
+export const SERVICE_CLIENT = {
+  legalName: "CELLSTRAT INFORMATION SYSTEMS PVT LTD",
+  gstin: "29AALCC1242J1ZK",
+  addressLines: [
+    "WeWork Vaishnavi Signature, Outer Ring Road,",
+    "Bellandur, Bangalore 560103",
+    "Karnataka, India",
+  ],
+  stateCode: "29",
+  stateName: "Karnataka",
+  attention: ["Vishal Singhal", "Vivek Singhal"],
+} as const;
+
+export const PAYMENT_ACCOUNT = {
+  name: "Cozyberries",
+  number: "10307037564",
+  bankBranch: "IDFC FIRST Bank, Indiranagar, Bengaluru",
+  ifsc: "IDFB0080155",
+  upiId: "cozyberries@idfcbank",
+  qrPayload:
+    "upi://pay?ver=01&mode=01&orgid=180071&pa=cozyberries@idfcbank&pn=COZYBERRIES&mc=5641&mid=MID10307037564&mtid=TID10307037564A&qrMedium=04",
+} as const;
