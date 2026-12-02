@@ -55,7 +55,6 @@ export const s = StyleSheet.create({
   qrCaption: { fontSize: 6, color: "#666", marginTop: 4 },
   declTitle: { marginTop: 28, fontWeight: 700 },
   decl: { marginTop: 2, fontSize: 8.5 },
-  replaces: { fontWeight: 700 },
   draftBanner: { textAlign: "center", lineHeight: 1.4, color: "#b45309", fontWeight: 700, fontSize: 14, borderWidth: 1.5, borderColor: "#b45309", paddingVertical: 4, marginBottom: 10 },
 });
 
@@ -66,7 +65,6 @@ export const Lines = ({ lines }: { lines: string[] }) => (
     ))}
   </>
 );
-
 
 export const Banners = ({ cancelled, draft }: { cancelled: boolean; draft: boolean }) => (
   <>

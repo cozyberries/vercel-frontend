@@ -83,6 +83,13 @@ describe("buildServiceInvoiceView", () => {
       ]);
     });
 
+    it("keeps a reappearing section as its own heading, numbering items in order", () => {
+      const item = (position: number, section: string) => ({ position, section, description: `Item ${position}`, amountPaise: 100 });
+      const x = buildServiceInvoiceView(reimbursementFixture({ items: [item(1, "A"), item(2, "B"), item(3, "A")] }), GSTIN) as ReimbursementInvoiceView;
+      expect(x.sections.map((s) => s.heading)).toEqual(["A", "B", "A"]);
+      expect(x.sections.flatMap((s) => s.items.map((i) => i.no))).toEqual([1, 2, 3]);
+    });
+
     it("prints the total and amount in words", () => {
       expect(r.total).toBe("₹5,245.00");
       expect(r.amountInWords).toBe(amountInWords(524500));

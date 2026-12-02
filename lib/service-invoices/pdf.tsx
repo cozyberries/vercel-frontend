@@ -1,6 +1,6 @@
 import React from "react";
 import QRCode from "qrcode";
-import { Document, Page, Text, View, renderToBuffer } from "@react-pdf/renderer";
+import { Document, Page, Text, View, renderToBuffer, type DocumentProps } from "@react-pdf/renderer";
 import type { ServiceInvoiceView, TaxInvoiceView } from "./view";
 
 import { Banners, Lines, PaymentBox, s } from "./pdf-shared";
@@ -88,9 +88,22 @@ function ServiceInvoiceDocument({ v, qr }: { v: TaxInvoiceView; qr: string }) {
   );
 }
 
+/** The document element for a view; exported so tests can read the copy without parsing a PDF. */
+export function serviceInvoiceElement(view: ServiceInvoiceView, qr: string): React.ReactElement<DocumentProps> {
+  switch (view.kind) {
+    case "reimbursement":
+      return <ReimbursementDocument v={view} qr={qr} />;
+    case "tax":
+      return <ServiceInvoiceDocument v={view} qr={qr} />;
+    default: {
+      const never: never = view;
+      throw new Error(`Unknown invoice kind: ${JSON.stringify(never)}`);
+    }
+  }
+}
+
 export async function renderServiceInvoicePdf(view: ServiceInvoiceView): Promise<Buffer> {
   // The static merchant QR, no amount: the payer types it.
   const qr = await QRCode.toDataURL(view.payment.qrPayload, { margin: 0, width: 400 });
-  const doc = view.kind === "reimbursement" ? <ReimbursementDocument v={view} qr={qr} /> : <ServiceInvoiceDocument v={view} qr={qr} />;
-  return renderToBuffer(doc);
+  return renderToBuffer(serviceInvoiceElement(view, qr));
 }

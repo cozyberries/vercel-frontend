@@ -49,8 +49,8 @@ export function ReimbursementDocument({ v, qr }: { v: ReimbursementInvoiceView; 
             <Text style={s.rDesc}>Description</Text>
             <Text style={s.rAmt}>Amount (₹)</Text>
           </View>
-          {v.sections.map((sec) => (
-            <View key={sec.heading}>
+          {v.sections.map((sec, i) => (
+            <View key={`${i}-${sec.heading}`}>
               <Text style={s.secRow}>{sec.heading}</Text>
               {sec.items.map((it) => (
                 <View key={it.no} style={s.tr}>
