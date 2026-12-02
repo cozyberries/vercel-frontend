@@ -216,7 +216,7 @@ describe("ServicesClient", () => {
     expect(screen.getByRole("button", { name: "Issue invoice" })).toBeDisabled();
   });
 
-  it("tap PDF opens the in-page preview with a download link", async () => {
+  it("tap PDF opens the preview in a sheet with a download link; closing removes it", async () => {
     const fetchMock = vi.fn(async (url: string) =>
       url.endsWith("/pdf") ? new Response(new Uint8Array([37, 80, 68, 70]), { status: 200 }) : json(list()));
     vi.stubGlobal("fetch", fetchMock);
@@ -229,6 +229,12 @@ describe("ServicesClient", () => {
       "/api/admin/services/invoices/44444444-4444-4444-8444-444444444444/pdf?download=1",
     );
     await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => u === "/api/admin/services/invoices/44444444-4444-4444-8444-444444444444/pdf")).toBe(true));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByTestId("pdf-preview")).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "Download" })).toHaveAttribute("href", expect.stringMatching(/\/pdf\?download=1$/));
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("pdf-preview")).toBeNull());
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("lists a reimbursement invoice with its kind and CBE number", async () => {

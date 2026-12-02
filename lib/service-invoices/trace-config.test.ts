@@ -12,4 +12,11 @@ describe("next.config.mjs file tracing", () => {
   it("keeps the bill route's standard fonts", () => {
     expect(cfg).toContain("'/bill/**'");
   });
+
+  it("keeps pdf.js out of the service worker precache", () => {
+    expect(cfg).toContain("/pdf\\.worker/");
+    expect(cfg).toContain("/[\\\\/]pdfjs[-.]/");
+    const pdf = readFileSync(join(process.cwd(), "components/admin/services/PdfPreview.tsx"), "utf8");
+    expect(pdf).toContain('webpackChunkName: "pdfjs"');
+  });
 });

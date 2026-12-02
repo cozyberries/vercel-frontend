@@ -105,6 +105,14 @@ describe("reimbursement helpers", () => {
     expect(parseItems("x")).toMatchObject({ ok: false });
     expect(parseItems([{ section: "A", description: "B", amountPaise: 100.5 }])).toMatchObject({ ok: false });
     expect(parseItems([{ section: "A", description: "B", amountPaise: 0 }])).toMatchObject({ ok: false });
+    expect(parseItems([{ section: "A", description: "B", amountPaise: 2 ** 53 }])).toMatchObject({ ok: false });
+    expect(parseItems([{ section: "A", description: "B", amountPaise: 100_000_000_000 }])).toMatchObject({ ok: false });
+    expect(parseItems([{ section: "A", description: "B", amountPaise: 99_999_999_999 }])).toMatchObject({ ok: false, error: "The total is too large" });
+    expect(parseItems([{ section: "A", description: "B", amountPaise: 10_000_000_000 }])).toMatchObject({ ok: true });
+    expect(parseItems([
+      { section: "A", description: "B", amountPaise: 6_000_000_000 },
+      { section: "A", description: "C", amountPaise: 4_000_000_001 },
+    ])).toMatchObject({ ok: false, error: "The total is too large" });
     expect(parseItems([{ section: " ", description: "B", amountPaise: 5 }])).toMatchObject({ ok: false });
     expect(parseItems([{ section: "A", description: "x".repeat(201), amountPaise: 5 }])).toMatchObject({ ok: false });
     expect(parseItems(Array(51).fill({ section: "A", description: "B", amountPaise: 5 }))).toMatchObject({ ok: false });

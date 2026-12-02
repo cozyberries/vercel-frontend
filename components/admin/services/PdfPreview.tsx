@@ -17,7 +17,7 @@ async function loadBytes(blob: Blob | undefined, url: string | undefined, signal
 
 /** Loads pdf.js on demand so the storefront bundle never carries it. */
 async function loadPdfjs() {
-  const pdfjs = await import("pdfjs-dist");
+  const pdfjs = await import(/* webpackChunkName: "pdfjs" */ "pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
   return pdfjs;
 }

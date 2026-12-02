@@ -39,7 +39,6 @@ export default function ServicesClient() {
           {data.next.reimbursement && (
             <ReimbursementCard key={data.next.reimbursement.month} next={data.next.reimbursement} onIssued={refresh} />
           )}
-          {viewing && <PdfPreview source={viewing.source} downloadHref={viewing.downloadHref} onClose={() => setViewing(null)} />}
           {data.items.length === 0 ? (
             <EmptyState title="No invoices yet" />
           ) : (
@@ -80,6 +79,20 @@ export default function ServicesClient() {
       ) : (
         !query.isError && <LoadingList rows={3} label="Loading invoices" />
       )}
+      <ActionSheet
+        open={viewing !== null}
+        onOpenChange={(o) => !o && setViewing(null)}
+        title="Invoice PDF"
+      >
+        {viewing && (
+          <>
+            <PdfPreview source={viewing.source} onClose={() => setViewing(null)} />
+            <Button asChild variant="outline" className="mt-3 w-full rounded-full">
+              <a href={viewing.downloadHref}>Download</a>
+            </Button>
+          </>
+        )}
+      </ActionSheet>
       <CancelSheet invoice={cancelling} onClose={() => setCancelling(null)} onDone={refresh} />
     </div>
   );

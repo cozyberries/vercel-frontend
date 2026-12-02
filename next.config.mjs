@@ -33,7 +33,14 @@ const withSerwist = withSerwistInit({
   // Ensure /offline is always precached so the fallback page never 404s
   additionalPrecacheEntries: [{ url: '/offline', revision: '1' }],
   // Don't precache API routes — they are handled at runtime in sw.ts
-  exclude: [/\/api\//],
+  exclude: [
+    /\/api\//,
+    // pdf.js (admin /admin/services preview only): its 1.3 MB worker and the
+    // "pdfjs" chunk (webpackChunkName in PdfPreview.tsx) must never be
+    // downloaded by every storefront visitor's service worker.
+    /pdf\.worker/,
+    /[\\/]pdfjs[-.]/,
+  ],
 });
 
 let userConfig = undefined

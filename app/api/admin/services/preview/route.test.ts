@@ -92,6 +92,7 @@ describe("POST /api/admin/services/preview", () => {
     ["bad month", { month: "2026-13" }],
     ["month before the series", { month: "2026-08" }],
     ["zero amount", { taxablePaise: 0 }],
+    ["above the 1e10 paise limit", { taxablePaise: 10_000_000_001 }],
     ["empty title", { title: " " }],
     ["empty detail", { detail: "" }],
   ])("400s a bad tax body: %s", async (_n, patch) => {

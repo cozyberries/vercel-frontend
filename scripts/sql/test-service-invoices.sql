@@ -4,6 +4,17 @@
 -- Each case runs in a plpgsql sub-block that is rolled back by a sentinel
 -- exception, so cases are independent of each other.
 \set ON_ERROR_STOP on
+
+-- Both migrations are one-shot: 20261202120000 seeds invoice number '14' (text
+-- numbers rejected after the second), and 20261202140000 would duplicate its
+-- renumbered rows. When the second is already applied (invoice_number is text),
+-- load neither; the assertions then run against what is there.
+select exists (
+  select 1 from information_schema.columns
+   where table_schema = 'public' and table_name = 'service_invoices'
+     and column_name = 'invoice_number' and data_type = 'text'
+) as already_migrated \gset
+
 begin;
 
 do $$
@@ -32,8 +43,12 @@ begin
 end $$;
 
 -- Production order: the first migration, then the series one.
-\ir ../../supabase/migrations/20261202120000_service_invoices.sql
-\ir ../../supabase/migrations/20261202140000_service_invoice_series.sql
+\if :already_migrated
+  \echo 'service invoices already migrated: skipping both migration files'
+\else
+  \ir ../../supabase/migrations/20261202120000_service_invoices.sql
+  \ir ../../supabase/migrations/20261202140000_service_invoice_series.sql
+\endif
 
 create temporary table t_result(name text, ok boolean, reason text) on commit drop;
 

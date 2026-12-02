@@ -5,7 +5,7 @@ import { getBusinessGstin } from "@/lib/config/gstin";
 import { REIMBURSEMENT_TITLE, SERVICE_CLIENT, SERVICE_GST_RATE_PERCENT, SERVICE_INVOICES_FROM, SERVICE_SAC } from "@/lib/config/business";
 import { isPeriod } from "@/lib/retail/dates";
 import { fetchServiceInvoices } from "@/lib/service-invoices/queries";
-import { itemsTotal, nextNumber, parseItems, reimbursementDetail, serviceInvoiceFilename, serviceMonthDates, serviceTax } from "@/lib/service-invoices/rules";
+import { MAX_TOTAL_PAISE, itemsTotal, nextNumber, parseItems, reimbursementDetail, serviceInvoiceFilename, serviceMonthDates, serviceTax } from "@/lib/service-invoices/rules";
 import { buildServiceInvoiceView } from "@/lib/service-invoices/view";
 import { renderServiceInvoicePdf } from "@/lib/service-invoices/pdf";
 import type { ServiceInvoice } from "@/lib/service-invoices/types";
@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
     const title = typeof body?.title === "string" ? body.title.trim() : "";
     const detail = typeof body?.detail === "string" ? body.detail.trim() : "";
     const taxablePaise = body?.taxablePaise;
-    if (typeof taxablePaise !== "number" || !Number.isSafeInteger(taxablePaise) || taxablePaise <= 0) return bad("Enter the amount in whole paise, above zero");
+    if (typeof taxablePaise !== "number" || !Number.isSafeInteger(taxablePaise) || taxablePaise <= 0 || taxablePaise > MAX_TOTAL_PAISE) return bad("Enter the amount in whole paise, above zero");
     if (title.length < 1 || title.length > 200) return bad("The title must be 1 to 200 characters");
     if (detail.length < 1 || detail.length > 300) return bad("The description must be 1 to 300 characters");
     fields = { title, detail, sac: SERVICE_SAC, ratePercent: SERVICE_GST_RATE_PERCENT, items: [], ...serviceTax(taxablePaise) };

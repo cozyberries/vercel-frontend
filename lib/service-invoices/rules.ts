@@ -140,6 +140,10 @@ export function itemsTotal(items: Pick<ServiceInvoiceItem, "amountPaise">[]): nu
   return items.reduce((sum, i) => sum + i.amountPaise, 0);
 }
 
+/** Same ceilings as the SQL: one item is at most 11 digits of paise, a taxable value or reimbursement total at most 1e10 paise. */
+export const MAX_ITEM_PAISE = 99_999_999_999;
+export const MAX_TOTAL_PAISE = 10_000_000_000;
+
 type ParsedItems =
   | { ok: true; items: { section: string; description: string; amountPaise: number }[] }
   | { ok: false; error: string };
@@ -156,11 +160,13 @@ export function parseItems(raw: unknown): ParsedItems {
     const description = typeof o.description === "string" ? o.description.trim() : "";
     if (!section || section.length > 200) return { ok: false, error: "Each item needs a section of up to 200 characters" };
     if (!description || description.length > 200) return { ok: false, error: "Each item needs a description of up to 200 characters" };
-    if (typeof o.amountPaise !== "number" || !Number.isInteger(o.amountPaise) || o.amountPaise <= 0) {
+    if (typeof o.amountPaise !== "number" || !Number.isSafeInteger(o.amountPaise) || o.amountPaise <= 0) {
       return { ok: false, error: "Each amount must be a positive whole number of paise" };
     }
+    if (o.amountPaise > MAX_ITEM_PAISE) return { ok: false, error: "An amount is too large" };
     items.push({ section, description, amountPaise: o.amountPaise });
   }
+  if (itemsTotal(items) > MAX_TOTAL_PAISE) return { ok: false, error: "The total is too large" };
   return { ok: true, items };
 }
 

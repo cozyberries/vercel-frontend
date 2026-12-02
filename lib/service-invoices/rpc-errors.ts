@@ -5,7 +5,7 @@ export function serviceRpcError(message: string): { status: number; error: strin
     case "BAD_MONTH":
       return { status: 400, error: "Pick a valid month" };
     case "BAD_INPUT":
-      return { status: 400, error: "Check the amount, title and description" };
+      return { status: 400, error: "Check the amounts and descriptions" };
     case "BAD_BUYER_STATE":
       return { status: 500, error: "Cellstrat's state has changed: the invoice needs IGST. Ask before issuing." };
     case "NOT_YET":
