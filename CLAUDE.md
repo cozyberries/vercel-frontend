@@ -15,7 +15,7 @@ The pre-merge custom JWT layer (`JWT_SECRET`, `lib/jwt-auth.ts`, `/api/auth/gene
 - **Avoiding RLS/GRANT drift on user-owned rows** — the notifications API (`/api/notifications`).
 - **Compensating deletes after a failed transaction** — rolling back a half-written order once the caller's own RLS-visible insert has already been confirmed (`/api/orders`, `/api/payments/confirm`).
 - **Writes to service-role-only tables** — tables in the admin/internal tier that hold PII and grant `anon`/`authenticated` nothing (`recent_activities` via `/api/activities`).
-- **Admin-gated routes** — `/api/admin/*` (impersonation, on-behalf orders, stall pickups, admin customer creation, orders list/edit, shipments, tracking, broadcast notifications, admins (super_admin via requireSuperAdmin()), dashboard/actions, dashboard/sales, stock, sales-register, retail consignment routes). `getUser()` then `isAdmin()` must both pass before the service-role client is created, and every write is scoped by the row id the admin acted on.
+- **Admin-gated routes** — `/api/admin/*` (impersonation, on-behalf orders, stall pickups, admin customer creation, orders list/edit, shipments, tracking, broadcast notifications, admins (super_admin via requireSuperAdmin()), dashboard/actions, dashboard/sales, stock, sales-register, retail consignment routes, services/invoices). `getUser()` then `isAdmin()` must both pass before the service-role client is created, and every write is scoped by the row id the admin acted on.
 - **Signed public bill links** — `GET /bill/[orderId]/[sig]` only. There is no session: the HMAC over that exact order id (`INVOICE_LINK_SECRET`, compared with `timingSafeEqual`) is verified first, and the service role then reads that one order, read-only. The signature, not the client, is what authorises the id; never reuse this shape for anything that writes.
 - **Signed webhook intake** — `POST /api/webhooks/delhivery` (the `x-delhivery-token`
   header, compared constant-time, is the authorisation) and
@@ -59,6 +59,7 @@ npm run db:test-category-data            # Girls Coord Sets gender + category de
 npm run db:test-overrides                # admin price-override table + note backfill SQL tests (rolled back)
 npm run db:test-sales-register           # invoice_voided_at trigger, guard and invoice-number backfill (rolled back)
 npm run db:test-retail                   # retail consignment tables + functions SQL tests (rolled back)
+npm run db:test-service-invoices         # Cellstrat service invoices table + issue/cancel functions SQL tests (rolled back)
 npm run db:test-sales-ranking            # product_sales_ranks table + refresh triggers SQL tests (rolled back)
 npm run db:test-product-slugs            # 13 product slug fixes + Naughty Nuts print rename SQL tests (rolled back)
 npm run db:test-variant-slugs            # 65 variant slugs → product-size-print, past order skus follow (rolled back)
@@ -94,6 +95,7 @@ app/
   /admin/stock               # Admin: stock on hand, restock next, not selling, size gaps (live)
   /admin/sales-register      # Admin: monthly GST sales register preview + .xlsx for the CA (live)
   /admin/retail              # Admin: consignment shops, challans, monthly sales, returns, payments
+  /admin/services            # Admin: issue/cancel the monthly Cellstrat service invoice, download the PDF
   /admin/orders              # Admin order management (server-gated by role)
   /admin/impersonate         # Find or create a customer, then act as them
   /admin/admins              # super_admin: list, add, remove admins (role in app_metadata)
@@ -109,6 +111,7 @@ app/
   /api/admin/stock           # live stock metrics; no cache, no customer fields
   /api/admin/sales-register  # ?month=YYYY-MM JSON; /download → .xlsx; live, no cache
   /api/admin/retail/*        # shops, drafts, issue/cancel, PDFs, sales sheet, payments, discount rates (admin-gated)
+  /api/admin/services/*      # Cellstrat service invoices: list/issue, cancel, PDF (requireAdmin, no-store)
   /api/shipping/pincode-check   # Delhivery serviceability check
   /api/shipping/order-tracking  # Delhivery package tracking (auth + orderId; proxies carrier)
   /api/webhooks/delhivery    # Delhivery scan intake (x-delhivery-token)
@@ -195,7 +198,7 @@ app/
 
 ### GST sales register (`/admin/sales-register`)
 - Monthly register for the CA's GSTR-1 / GSTR-3B: preview with totals, B2CS, HSN and invoice-number runs, plus a GSTR-1-ready `.xlsx` (sheets Summary, Invoices, B2CS, B2CL, HSN summary, Documents issued, Cancelled earlier). Spec: `docs/superpowers/specs/2026-10-03-gst-sales-register-design.md`.
-- GST registration took effect in September 2026 (`GST_REGISTERED_FROM`). Store sales only: the monthly Cellstrat consulting invoice is billed outside the app and goes to the CA separately.
+- GST registration took effect in September 2026 (`GST_REGISTERED_FROM`). Store sales plus the monthly Cellstrat service invoices (2026-12-02): those are B2B rows (source `service`) with their own "Service invoices (B2B)" summary block (`totals.services*`), HSN B2B row 998314 (UQC NA), a separate "Documents issued" number run, and they count in `combinedNet` (GSTR-3B). See Service invoices below.
 - A month holds the invoices whose `invoice_date` falls in it (IST). Every figure comes from `buildInvoice()`, so it matches the invoice PDFs to the paisa.
 - "As at month end": `orders.invoice_voided_at` is stamped by `orders_on_status_change` when an invoiced order leaves a paid status and cleared when it is paid again. An invoice voided in its own month stays listed with zero amounts; one voided in a later month stays valid in its own month and appears in the later month's "Cancelled earlier" as minus figures. A past month's figures stay fixed, except when an order is reinstated (paid again) after that month closed: the trigger clears `invoice_voided_at`, so the closed month changes (a cancelled row turns valid again, or a "Cancelled earlier" line disappears). Tell the CA if that happens.
 - `public.backfill_invoice_numbers(p_from)` (service role only) numbers paid orders that have none, in paid-time order, dated with their paid time. The migration ran it from 1 Sep 2026: the two delivered orders paid on 1 Sep 2026 got the next free numbers on the migration date, so they sit after later invoices in the series.
@@ -212,6 +215,16 @@ app/
 - Monthly flow: download `/api/admin/retail/[id]/sheet?month=` (Sales + About sheets), the shop fills the Sold columns (full MRP and each approved discount), upload it back (row errors → 422, nothing saved), issue, download/share the PDF. Six-month rule (Section 31(7)): batches amber from 5 months, red from 6.
 - The sales register adds B2B, HSN B2B and challan runs; `totals.combinedNet` is the GSTR-3B figure. Shop sales stay out of the sales dashboard.
 - Tests: `npm run db:test-retail` (rolled back) and vitest under `lib/retail`, `app/api/admin/retail`, `app/admin/retail`, `components/admin/retail`.
+
+### Service invoices (`/admin/services`)
+- The monthly GST tax invoice from Cozyberries to Cellstrat Information Systems (SAC 998314, technical services, CGST+SGST 9% each; buyer outside state 29 is refused). Spec: `docs/superpowers/specs/2026-12-02-cellstrat-service-invoices-design.md`. Added 2026-12-02; numbers 14, 15 and 16 (Sep-Nov) were seeded from the PDFs already sent. Reimbursement invoices (R9, R10, …) are NOT in the app; the local `cellstrat-invoice` skill script still makes them.
+- Table `public.service_invoices` is admin/internal tier (no grants, no policies, service role only). All writes go through `service_invoice_issue` / `service_invoice_cancel` (security definer, `search_path = ''`, service_role only). Migration 20261202120000, tests `npm run db:test-service-invoices` (rolled back).
+- Rules (`lib/service-invoices/rules.ts`): one invoice per service month; plain number series continuing 14, 15, 16…; invoice date = last day of the service month; issuable from that day until 00:00 IST on the 11th of the next month (GSTR-1 due date); cancel has the same cut-off; a cancelled number is never reused (the next issue takes the next number). Config (client, supplier, payment account, SAC) is in `lib/config/business.ts` (`SERVICE_CLIENT`, `SERVICE_SUPPLIER`, `PAYMENT_ACCOUNT`, `SERVICE_SAC`).
+- Routes: `GET|POST /api/admin/services/invoices`, `POST …/[id]/cancel`, `GET …/[id]/pdf`, all `requireAdmin()` first (every admin may issue; owner's decision 2026-12-02), `private, no-store`; the PDF is `noindex` and named `<Month YYYY> Invoice-Cellstrat.pdf`. Amount in words uses the shared helper ("Seventy Seven", no hyphen).
+- PDF (`lib/service-invoices/pdf.tsx`, `@react-pdf/renderer`) uses Noto Sans (OFL, `lib/service-invoices/fonts/`) so the rupee sign renders. `next.config.mjs` `outputFileTracingIncludes['/api/admin/services/**']` ships those fonts plus pdfkit's standard font data; without it the PDF route fails on Vercel only. `trace-config.test.ts` guards it.
+- The payment QR is the static UPI payload decoded from the Word template (`PAYMENT_ACCOUNT`), not a per-invoice amount link; do not swap it for `lib/payments/upi.ts` output.
+- Monthly flow: open `/admin/services` (Services tab after Retail) from the last day of the service month, issue, download the PDF into `/Users/abdul.azeez/Personal/Cellstrat/Payslips`, tell the CA only if a number is cancelled.
+- Tests: `npm run db:test-service-invoices` and vitest under `lib/service-invoices`, `app/api/admin/services`, `app/admin/services`.
 
 ### MRP display (display-only, ended 2026-10-07)
 - **Ended 7 Oct 2026 00:00 IST** (`NEXT_PUBLIC_MRP_SHOWN_UNTIL`, default `2026-10-07T00:00:00+05:30`): products, carts, checkout and new orders show a plain price with no badge, and every catalogue price went up 10% instead (`node scripts/raise-prices.mjs --percent=10 [--execute]`, nearest rupee, base_price recomputed, backup in `exports/price-changes/`, refuses a second raise without `--again` and any price over ₹2,500). Orders placed between `shownSince` and `shownUntil` keep their MRP rows on `/orders` and on the invoice/bill PDF exactly as issued: `mrpFor(price, at)` / `mrpTotals(items, placedAt)` judge the window at the order's `created_at`. The rest of this section describes how that window behaves.
