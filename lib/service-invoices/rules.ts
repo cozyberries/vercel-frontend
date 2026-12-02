@@ -12,7 +12,7 @@ import type { NextInvoiceable } from "./types";
 // Client-safe: no server imports. Used by the admin page preview and the API routes.
 
 /** "November 2026" (lib/gst monthLabel gives the short "Nov 2026"). */
-function longMonth(month: string): string {
+export function longMonth(month: string): string {
   const [y, m] = month.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, 1)).toLocaleString("en-IN", {
     month: "long",

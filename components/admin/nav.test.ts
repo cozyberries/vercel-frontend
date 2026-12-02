@@ -4,7 +4,7 @@ import { ADMIN_TABS, isActiveTab, tabsForRole } from "./nav";
 describe("admin nav", () => {
   it("lists tabs in order with the bottom-bar five flagged", () => {
     expect(ADMIN_TABS.map((t) => t.label)).toEqual([
-      "Dashboard", "Orders", "Pickups", "Refills", "Stock", "Sales register", "Retail", "On-behalf", "Impersonate", "Admins",
+      "Dashboard", "Orders", "Pickups", "Refills", "Stock", "Sales register", "Retail", "Services", "On-behalf", "Impersonate", "Admins",
     ]);
     expect(ADMIN_TABS.filter((t) => t.bottom).map((t) => t.label)).toEqual([
       "Dashboard", "Orders", "Pickups", "Refills", "Stock",
@@ -21,6 +21,13 @@ describe("admin nav", () => {
     expect(tab).toMatchObject({ label: "Retail" });
     expect(tab?.bottom).toBeFalsy();
     expect(tabsForRole("admin").some((t) => t.href === "/admin/retail")).toBe(true);
+  });
+  it("shows Services to admins in the sidebar only, right after Retail", () => {
+    const tab = ADMIN_TABS.find((t) => t.href === "/admin/services");
+    expect(tab).toMatchObject({ label: "Services" });
+    expect(tab?.bottom).toBeFalsy();
+    expect(tab?.superAdminOnly).toBeFalsy();
+    expect(tabsForRole("admin").some((t) => t.href === "/admin/services")).toBe(true);
   });
   it("shows Stock to admins and super admins", () => {
     expect(tabsForRole("admin").some((t) => t.href === "/admin/stock")).toBe(true);
