@@ -1,10 +1,24 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoice16 } from "@/lib/service-invoices/__fixtures__";
 import type { NextInvoiceable, ServiceInvoiceListResponse } from "@/lib/service-invoices/types";
 import ServicesClient from "./services-client";
+
+vi.mock("pdfjs-dist", () => ({
+  GlobalWorkerOptions: {},
+  getDocument: () => ({
+    promise: Promise.resolve({
+      numPages: 1,
+      getPage: async () => ({
+        getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }),
+        render: () => ({ promise: Promise.resolve() }),
+      }),
+    }),
+  }),
+}));
+const pdfBlob = () => new Blob(["%PDF-1.4"], { type: "application/pdf" });
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
@@ -34,6 +48,9 @@ function renderPage() {
   return render(<QueryClientProvider client={qc}><ServicesClient /></QueryClientProvider>);
 }
 
+beforeEach(() => {
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => ({})) as never;
+});
 afterEach(() => vi.unstubAllGlobals());
 
 describe("ServicesClient", () => {
@@ -57,7 +74,8 @@ describe("ServicesClient", () => {
     expect(rows[0]).toHaveTextContent("CBS/26-27/0003 · November 2026");
     expect(rows[0]).toHaveTextContent("30.11.2026 · ₹1,77,000.00");
     expect(rows[0]).toHaveTextContent("Issued");
-    expect(within(rows[0]).getByRole("link", { name: "PDF" })).toHaveAttribute("href", "/api/admin/services/invoices/44444444-4444-4444-8444-444444444444/pdf");
+    expect(rows[0]).toHaveTextContent("Tax");
+    expect(within(rows[0]).getByRole("button", { name: "PDF" })).toBeInTheDocument();
     expect(within(rows[0]).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
     expect(within(rows[1]).queryByRole("button", { name: "Cancel" })).toBeNull();
   });
@@ -195,5 +213,123 @@ describe("ServicesClient", () => {
     expect(screen.getByRole("button", { name: "Issue invoice" })).toBeEnabled();
     fireEvent.change(title, { target: { value: "   " } });
     expect(screen.getByRole("button", { name: "Issue invoice" })).toBeDisabled();
+  });
+
+  it("tap PDF opens the in-page preview with a download link", async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      url.endsWith("/pdf") ? new Response(new Uint8Array([37, 80, 68, 70]), { status: 200 }) : json(list()));
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage();
+    const row = await screen.findByTestId("service-invoice");
+    fireEvent.click(within(row).getByRole("button", { name: "PDF" }));
+    expect(await screen.findByTestId("pdf-preview")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download" })).toHaveAttribute(
+      "href",
+      "/api/admin/services/invoices/44444444-4444-4444-8444-444444444444/pdf?download=1",
+    );
+    await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => u === "/api/admin/services/invoices/44444444-4444-4444-8444-444444444444/pdf")).toBe(true));
+  });
+
+  it("lists a reimbursement invoice with its kind and CBE number", async () => {
+    const r = { ...invoice16({ id: "66666666-6666-4666-8666-666666666666", kind: "reimbursement", invoiceNumber: "CBE/26-27/0001" }), canCancel: false };
+    vi.stubGlobal("fetch", vi.fn(async () => json(list({ items: [r] }))));
+    renderPage();
+    const row = await screen.findByTestId("service-invoice");
+    expect(row).toHaveTextContent("CBE/26-27/0001");
+    expect(row).toHaveTextContent("Reimbursement");
+  });
+
+  it("tax Preview posts the draft, shows the PDF, and editing the amount clears it", async () => {
+    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) =>
+      url === "/api/admin/services/preview" ? new Response(pdfBlob(), { status: 200 }) : json(list()));
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage();
+    await screen.findByTestId("next-invoice");
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    expect(await screen.findByTestId("pdf-preview")).toBeInTheDocument();
+    const post = fetchMock.mock.calls.find(([u]) => u === "/api/admin/services/preview");
+    expect(JSON.parse((post![1] as RequestInit).body as string)).toEqual({
+      kind: "tax",
+      month: "2026-12",
+      taxablePaise: 15000000,
+      title: "Reflexity AI – Architecture and Development",
+      detail: "Technical services (IT design and development) for December 2026",
+    });
+    fireEvent.change(screen.getByLabelText("Taxable amount (₹)"), { target: { value: "1.00" } });
+    expect(screen.queryByTestId("pdf-preview")).toBeNull();
+  });
+
+  it("shows the preview error message", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+      url === "/api/admin/services/preview" ? json({ error: "Bad draft" }, 400) : json(list())));
+    renderPage();
+    await screen.findByTestId("next-invoice");
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Bad draft");
+  });
+
+  describe("reimbursement card", () => {
+    const reimb = (o: Partial<NextInvoiceable> = {}) =>
+      next({ kind: "reimbursement", invoiceNumber: "CBE/26-27/0002", detail: "Reimbursement of expenses for December 2026", ...o });
+    const withReimb = (o: Partial<NextInvoiceable> = {}) =>
+      list({ next: { tax: null, reimbursement: reimb(o) } });
+
+    function fill(si: number, ri: number, description: string, amount: string) {
+      fireEvent.change(screen.getByLabelText(`Item ${si}.${ri} description`), { target: { value: description } });
+      fireEvent.change(screen.getByLabelText(`Item ${si}.${ri} amount (₹)`), { target: { value: amount } });
+    }
+
+    it("adds events and items, totals in rupees, and posts paise after confirm", async () => {
+      const fetchMock = vi.fn(async (_u: string, init?: RequestInit) =>
+        init?.method === "POST" ? json({ invoice: invoice16() }, 201) : json(withReimb({ open: true })));
+      vi.stubGlobal("fetch", fetchMock);
+      renderPage();
+      await screen.findByTestId("next-reimbursement");
+      expect(screen.getByRole("button", { name: "Issue reimbursement" })).toBeDisabled();
+      fireEvent.change(screen.getByLabelText("Event 1"), { target: { value: "Team offsite" } });
+      fill(1, 1, "Cab", "1163.00");
+      fireEvent.click(screen.getByRole("button", { name: "Add item" }));
+      fill(1, 2, "Lunch", "1000");
+      fireEvent.click(screen.getByRole("button", { name: "Add event" }));
+      fireEvent.change(screen.getByLabelText("Event 2"), { target: { value: "Domain" } });
+      fill(2, 1, "Renewal", "0.5");
+      expect(screen.getByTestId("next-reimbursement")).toHaveTextContent("Total: ₹2,163.50");
+      fireEvent.click(screen.getByRole("button", { name: "Issue reimbursement" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Confirm and issue" }));
+      await waitFor(() => {
+        const post = fetchMock.mock.calls.find(([, i]) => (i as RequestInit | undefined)?.method === "POST");
+        expect(post?.[0]).toBe("/api/admin/services/reimbursements");
+        expect(JSON.parse((post![1] as RequestInit).body as string)).toEqual({
+          month: "2026-12",
+          items: [
+            { section: "Team offsite", description: "Cab", amountPaise: 116300 },
+            { section: "Team offsite", description: "Lunch", amountPaise: 100000 },
+            { section: "Domain", description: "Renewal", amountPaise: 50 },
+          ],
+        });
+      });
+    });
+
+    it("before its date Issue is disabled with the date but Preview posts the draft", async () => {
+      const fetchMock = vi.fn(async (url: string, _init?: RequestInit) =>
+        url === "/api/admin/services/preview" ? new Response(pdfBlob(), { status: 200 }) : json(withReimb({ opensOn: "2026-12-31", open: false })));
+      vi.stubGlobal("fetch", fetchMock);
+      renderPage();
+      await screen.findByTestId("next-reimbursement");
+      fireEvent.change(screen.getByLabelText("Event 1"), { target: { value: "Offsite" } });
+      fill(1, 1, "Cab", "10");
+      expect(screen.getByRole("button", { name: "Issue reimbursement" })).toBeDisabled();
+      expect(screen.getByText("Can be invoiced from 31.12.2026")).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+      expect(await screen.findByTestId("pdf-preview")).toBeInTheDocument();
+      const post = fetchMock.mock.calls.find(([u]) => u === "/api/admin/services/preview");
+      expect(JSON.parse((post![1] as RequestInit).body as string)).toEqual({
+        kind: "reimbursement",
+        month: "2026-12",
+        items: [{ section: "Offsite", description: "Cab", amountPaise: 1000 }],
+      });
+      fireEvent.change(screen.getByLabelText("Item 1.1 amount (₹)"), { target: { value: "11" } });
+      expect(screen.queryByTestId("pdf-preview")).toBeNull();
+    });
   });
 });
