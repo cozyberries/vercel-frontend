@@ -1,10 +1,13 @@
 import type { ServiceInvoice } from "./types";
 
-/** Invoice 16 as seeded (November 2026). */
+/** The November 2026 tax invoice as renumbered: CBS/26-27/0003, replaces 16. */
 export function invoice16(over: Partial<ServiceInvoice> = {}): ServiceInvoice {
   return {
     id: "44444444-4444-4444-8444-444444444444",
-    invoiceNumber: 16,
+    kind: "tax",
+    invoiceNumber: "CBS/26-27/0003",
+    replaces: { number: "16", date: "2026-11-30" },
+    items: [],
     serviceMonth: "2026-11",
     invoiceDate: "2026-11-30",
     periodFrom: "2026-11-01",
@@ -32,4 +35,33 @@ export function invoice16(over: Partial<ServiceInvoice> = {}): ServiceInvoice {
     createdAt: "2026-11-30T10:00:00Z",
     ...over,
   };
+}
+
+/** The reimbursement invoice for October 2026: CBE/26-27/0002, replaces R10, three items. */
+export function reimbursementFixture(over: Partial<ServiceInvoice> = {}): ServiceInvoice {
+  return invoice16({
+    id: "55555555-5555-4555-8555-555555555555",
+    kind: "reimbursement",
+    invoiceNumber: "CBE/26-27/0002",
+    serviceMonth: "2026-10",
+    invoiceDate: "2026-10-31",
+    periodFrom: "2026-10-01",
+    periodTo: "2026-10-31",
+    title: "Reimbursement of expenses",
+    detail: "Expenses at actual cost for October 2026",
+    sac: null,
+    ratePercent: 0,
+    taxablePaise: 216300,
+    cgstPaise: 0,
+    sgstPaise: 0,
+    igstPaise: 0,
+    totalPaise: 216300,
+    replaces: { number: "R10", date: "2026-10-31" },
+    items: [
+      { position: 1, section: "Software subscriptions", description: "Domain renewal", amountPaise: 100000 },
+      { position: 2, section: "Software subscriptions", description: "Hosting", amountPaise: 80000 },
+      { position: 3, section: "Travel", description: "Cab fare", amountPaise: 36300 },
+    ],
+    ...over,
+  });
 }

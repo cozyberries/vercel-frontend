@@ -20,7 +20,7 @@ export async function GET() {
     const today = istToday(new Date());
     const body: ServiceInvoiceListResponse = {
       items: invoices.map((i) => ({ ...i, canCancel: i.status === "issued" && canCancel(i.invoiceDate, today) })),
-      next: nextInvoiceable(today, invoices),
+      next: { tax: nextInvoiceable("tax", today, invoices), reimbursement: nextInvoiceable("reimbursement", today, invoices) },
     };
     return NextResponse.json(body, { headers: NO_STORE });
   } catch (e) {

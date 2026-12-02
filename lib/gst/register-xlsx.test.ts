@@ -80,10 +80,10 @@ describe("registerXlsx", () => {
     expect(valueOf(book.Summary, "Service invoices issued")).toEqual([1]);
     expect(valueOf(book.Summary, "Service invoices cancelled")).toEqual([0]);
     expect(book.Summary.map((row) => row[0])).toContain("Service invoices (B2B)");
-    expect(book.B2B[1].slice(0, 3)).toEqual(["29AALCC1242J1ZK", "CELLSTRAT INFORMATION SYSTEMS PVT LTD", "16"]);
+    expect(book.B2B[1].slice(0, 3)).toEqual(["29AALCC1242J1ZK", "CELLSTRAT INFORMATION SYSTEMS PVT LTD", "CBS/26-27/0003"]);
     expect(book.B2B[1][8]).toBe(18);
     expect(book["HSN B2B"][1].slice(0, 3)).toEqual(["998314", "Technical services (IT design and development)", "NA"]);
-    expect(book["Documents issued"].some((row) => row[1] === "16" && row[2] === "16")).toBe(true);
+    expect(book["Documents issued"].some((row) => row[1] === "CBS/26-27/0003" && row[2] === "CBS/26-27/0003")).toBe(true);
   });
 
   it("zeroes a cancelled row and notes the cancellation", async () => {

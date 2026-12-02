@@ -205,7 +205,7 @@ describe("SalesRegisterClient", () => {
     const b2b = await screen.findByRole("region", { name: "B2B (shops and services)" });
     expect(b2b).toHaveTextContent("Buyer GSTIN");
     expect(b2b).toHaveTextContent("29AALCC1242J1ZK");
-    expect(b2b).toHaveTextContent("16");
+    expect(b2b).toHaveTextContent("CBS/26-27/0003");
     expect(tile("Invoice value")).toHaveTextContent("₹1,77,000.00");
     expect(within(tile("Net invoices")).getByText("1")).toBeInTheDocument();
   });

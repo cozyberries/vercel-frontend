@@ -135,7 +135,7 @@ export function buildSalesRegister(input: {
     .sort((a, b) => compareInvoiceNumbers(a.number ?? "", b.number ?? ""))
     .map((row) => toB2bInvoice(row, gstin));
   const services = [...(input.services ?? [])]
-    .sort((a, b) => a.invoiceNumber - b.invoiceNumber)
+    .sort((a, b) => compareInvoiceNumbers(a.invoiceNumber, b.invoiceNumber))
     .map(toServiceB2bInvoice);
   const b2b = [...shops, ...services];
   const shopsValid = shops.filter((inv) => inv.status === "valid");

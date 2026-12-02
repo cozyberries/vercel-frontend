@@ -7,7 +7,7 @@ describe("buildServiceInvoiceView", () => {
   const v = buildServiceInvoiceView(invoice16(), "29EPDPR9174E1ZB");
 
   it("prints the invoice details", () => {
-    expect(v.invoiceNo).toBe("16");
+    expect(v.invoiceNo).toBe("CBS/26-27/0003");
     expect(v.invoiceDate).toBe("30.11.2026");
     expect(v.servicePeriod).toBe("01.11.2026 to 30.11.2026");
     expect(v.placeOfSupply).toBe("Karnataka (Code 29)");

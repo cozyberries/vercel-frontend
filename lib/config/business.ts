@@ -55,6 +55,7 @@ export const SERVICE_GST_RATE_PERCENT = 18;
 export const SERVICE_INVOICES_FROM = "2026-09";
 export const SERVICE_TITLE = "Reflexity AI – Architecture and Development";
 export const SERVICE_TAXABLE_PAISE = 150_000_00;
+export const REIMBURSEMENT_TITLE = "Reimbursement of expenses";
 
 export const SERVICE_SUPPLIER = {
   legalName: "Cozyberries",

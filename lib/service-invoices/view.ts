@@ -44,7 +44,7 @@ export function buildServiceInvoiceView(inv: ServiceInvoice, gstin: string): Ser
       contact: SERVICE_SUPPLIER.contact,
     },
     buyer: { legalName: inv.buyer.legalName, lines: [...inv.buyer.addressLines], gstin: inv.buyer.gstin, state: buyerState, attention: [...inv.buyer.attention] },
-    line: { title: inv.title, detail: inv.detail, sac: inv.sac, taxable: amount(inv.taxablePaise) },
+    line: { title: inv.title, detail: inv.detail, sac: inv.sac ?? "", taxable: amount(inv.taxablePaise) },
     rows,
     total: `₹${amount(inv.totalPaise)}`,
     amountInWords: amountInWords(inv.totalPaise),

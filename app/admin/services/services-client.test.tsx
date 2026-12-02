@@ -9,8 +9,9 @@ import ServicesClient from "./services-client";
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 const next = (o: Partial<NextInvoiceable> = {}): NextInvoiceable => ({
+  kind: "tax",
   month: "2026-12",
-  invoiceNumber: 17,
+  invoiceNumber: "CBS/26-27/0004",
   invoiceDate: "2026-12-31",
   periodFrom: "2026-12-01",
   periodTo: "2026-12-31",
@@ -24,7 +25,7 @@ const next = (o: Partial<NextInvoiceable> = {}): NextInvoiceable => ({
 
 const list = (o: Partial<ServiceInvoiceListResponse> = {}): ServiceInvoiceListResponse => ({
   items: [{ ...invoice16(), canCancel: true }],
-  next: next(),
+  next: { tax: next(), reimbursement: null },
   ...o,
 });
 
@@ -42,18 +43,18 @@ describe("ServicesClient", () => {
     expect(await screen.findByText("Create invoice for December 2026")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Services" })).toBeInTheDocument();
     expect(screen.getByText("Cellstrat Information Systems")).toBeInTheDocument();
-    expect(screen.getByTestId("next-invoice")).toHaveTextContent("No. 17 · dated 31.12.2026");
+    expect(screen.getByTestId("next-invoice")).toHaveTextContent("No. CBS/26-27/0004 · dated 31.12.2026");
     expect(screen.getByRole("button", { name: "Issue invoice" })).toBeDisabled();
     expect(screen.getByText("Can be invoiced from 31.12.2026")).toBeVisible();
   });
 
   it("lists issued invoices with a PDF link and a Cancel only where allowed", async () => {
-    const old = { ...invoice16({ id: "55555555-5555-4555-8555-555555555555", invoiceNumber: 15, serviceMonth: "2026-10", invoiceDate: "2026-10-31" }), canCancel: false };
+    const old = { ...invoice16({ id: "55555555-5555-4555-8555-555555555555", invoiceNumber: "CBS/26-27/0002", serviceMonth: "2026-10", invoiceDate: "2026-10-31" }), canCancel: false };
     vi.stubGlobal("fetch", vi.fn(async () => json(list({ items: [{ ...invoice16(), canCancel: true }, old] }))));
     renderPage();
     const rows = await screen.findAllByTestId("service-invoice");
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toHaveTextContent("16 · November 2026");
+    expect(rows[0]).toHaveTextContent("CBS/26-27/0003 · November 2026");
     expect(rows[0]).toHaveTextContent("30.11.2026 · ₹1,77,000.00");
     expect(rows[0]).toHaveTextContent("Issued");
     expect(within(rows[0]).getByRole("link", { name: "PDF" })).toHaveAttribute("href", "/api/admin/services/invoices/44444444-4444-4444-8444-444444444444/pdf");
@@ -66,7 +67,7 @@ describe("ServicesClient", () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method === "POST") return json({ invoice: invoice16() }, 201);
       calls += 1;
-      return json(list({ next: next({ open: true }) }));
+      return json(list({ next: { tax: next({ open: true }), reimbursement: null } }));
     });
     vi.stubGlobal("fetch", fetchMock);
     renderPage();
@@ -93,11 +94,11 @@ describe("ServicesClient", () => {
   it("keeps Issue disabled until the refetch lands, then resets the amount for the next month", async () => {
     let resolveRefetch!: (r: Response) => void;
     let gets = 0;
-    const jan = next({ month: "2027-01", invoiceNumber: 18, invoiceDate: "2027-01-31", opensOn: "2027-01-31", taxablePaise: 16000000 });
+    const jan = next({ month: "2027-01", invoiceNumber: "CBS/26-27/0005", invoiceDate: "2027-01-31", opensOn: "2027-01-31", taxablePaise: 16000000 });
     vi.stubGlobal("fetch", vi.fn((_u: string, init?: RequestInit) => {
       if (init?.method === "POST") return Promise.resolve(json({ invoice: invoice16() }, 201));
       gets += 1;
-      if (gets === 1) return Promise.resolve(json(list({ next: next({ open: true }) })));
+      if (gets === 1) return Promise.resolve(json(list({ next: { tax: next({ open: true }), reimbursement: null } })));
       return new Promise<Response>((r) => { resolveRefetch = r; });
     }));
     renderPage();
@@ -107,13 +108,13 @@ describe("ServicesClient", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Confirm and issue" }));
     await waitFor(() => expect(gets).toBe(2));
     expect(screen.getByRole("button", { name: "Issue invoice" })).toBeDisabled();
-    resolveRefetch(json(list({ next: jan })));
+    resolveRefetch(json(list({ next: { tax: jan, reimbursement: null } })));
     expect(await screen.findByText("Create invoice for January 2027")).toBeInTheDocument();
     expect(screen.getByLabelText("Taxable amount (₹)")).toHaveValue("160000.00");
   });
 
   it("refuses a non-numeric taxable amount", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json(list({ next: next({ open: true }) }))));
+    vi.stubGlobal("fetch", vi.fn(async () => json(list({ next: { tax: next({ open: true }), reimbursement: null } }))));
     renderPage();
     const taxable = await screen.findByLabelText("Taxable amount (₹)");
     fireEvent.change(taxable, { target: { value: "abc" } });
@@ -122,7 +123,7 @@ describe("ServicesClient", () => {
 
   it("shows the server's message when issuing fails", async () => {
     vi.stubGlobal("fetch", vi.fn(async (_u: string, init?: RequestInit) =>
-      init?.method === "POST" ? json({ error: "December 2026 already has an invoice" }, 409) : json(list({ next: next({ open: true }) }))));
+      init?.method === "POST" ? json({ error: "December 2026 already has an invoice" }, 409) : json(list({ next: { tax: next({ open: true }), reimbursement: null } }))));
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Issue invoice" }));
     fireEvent.click(await screen.findByRole("button", { name: "Confirm and issue" }));
@@ -149,7 +150,7 @@ describe("ServicesClient", () => {
   });
 
   it("shows an empty state and an error banner", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json({ items: [], next: null })));
+    vi.stubGlobal("fetch", vi.fn(async () => json({ items: [], next: { tax: null, reimbursement: null } })));
     renderPage();
     expect(await screen.findByText("No invoices yet")).toBeInTheDocument();
   });
@@ -163,7 +164,7 @@ describe("ServicesClient", () => {
   it("pre-fills title and detail, sends edited values, and disables Issue when title is empty", async () => {
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
       if (init?.method === "POST") return json({ invoice: invoice16() }, 201);
-      return json(list({ next: next({ open: true }) }));
+      return json(list({ next: { tax: next({ open: true }), reimbursement: null } }));
     });
     vi.stubGlobal("fetch", fetchMock);
     renderPage();
@@ -188,7 +189,7 @@ describe("ServicesClient", () => {
   });
 
   it("disables Issue when the title is empty", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json(list({ next: next({ open: true }) }))));
+    vi.stubGlobal("fetch", vi.fn(async () => json(list({ next: { tax: next({ open: true }), reimbursement: null } }))));
     renderPage();
     const title = await screen.findByLabelText("Title");
     expect(screen.getByRole("button", { name: "Issue invoice" })).toBeEnabled();

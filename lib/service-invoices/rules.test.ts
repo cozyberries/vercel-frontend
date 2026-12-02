@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   canCancel,
+  financialYear,
   formatDotDate,
+  formatReplaces,
+  itemsTotal,
   nextInvoiceable,
+  nextNumber,
+  parseItems,
+  reimbursementDetail,
   serviceBuyerJson,
   serviceDetail,
   serviceInvoiceFilename,
@@ -10,13 +16,10 @@ import {
   serviceTax,
 } from "./rules";
 
-const seeded = (
-  [
-    ["2026-09", 14],
-    ["2026-10", 15],
-    ["2026-11", 16],
-  ] as const
-).map(([m, n]) => ({ serviceMonth: m as string, invoiceNumber: n as number, status: "issued" }));
+const seeded = [
+  ...[1, 2, 3].map((n) => ({ kind: "tax" as const, serviceMonth: ["2026-09", "2026-10", "2026-11"][n - 1], invoiceNumber: `CBS/26-27/000${n}`, status: "issued" })),
+  ...[1, 2, 3].map((n) => ({ kind: "reimbursement" as const, serviceMonth: ["2026-09", "2026-10", "2026-11"][n - 1], invoiceNumber: `CBE/26-27/000${n}`, status: "issued" })),
+];
 
 describe("serviceTax", () => {
   it("splits 18% into CGST + SGST", () => {
@@ -37,31 +40,80 @@ describe("month helpers", () => {
   it("detail, dot date, filename", () => {
     expect(serviceDetail("2026-11")).toBe("Technical services (IT design and development) for November 2026");
     expect(formatDotDate("2026-11-30")).toBe("30.11.2026");
-    expect(serviceInvoiceFilename("2026-11")).toBe("November 2026 Invoice-Cellstrat.pdf");
+    expect(serviceInvoiceFilename("tax", "2026-11")).toBe("November 2026 Invoice-Cellstrat.pdf");
+    expect(serviceInvoiceFilename("reimbursement", "2026-11")).toBe("November 2026 Reimbursement Invoice-Cellstrat.pdf");
   });
 });
 
 describe("nextInvoiceable", () => {
   it("is not open before month end", () => {
-    expect(nextInvoiceable("2026-12-02", seeded)).toMatchObject({
-      month: "2026-12", invoiceNumber: 17, invoiceDate: "2026-12-31", opensOn: "2026-12-31", open: false,
+    expect(nextInvoiceable("tax", "2026-12-02", seeded)).toMatchObject({
+      kind: "tax", month: "2026-12", invoiceNumber: "CBS/26-27/0004", invoiceDate: "2026-12-31", opensOn: "2026-12-31", open: false,
       taxablePaise: 15000000, title: "Reflexity AI – Architecture and Development",
     });
   });
+  it("reimbursement defaults", () => {
+    expect(nextInvoiceable("reimbursement", "2026-12-31", seeded)).toMatchObject({
+      kind: "reimbursement", month: "2026-12", invoiceNumber: "CBE/26-27/0004", open: true, taxablePaise: 0,
+      title: "Reimbursement of expenses", detail: "Expenses at actual cost for December 2026",
+    });
+  });
   it("opens on the invoice date", () => {
-    expect(nextInvoiceable("2026-12-31", seeded)).toMatchObject({ month: "2026-12", open: true });
+    expect(nextInvoiceable("tax", "2026-12-31", seeded)).toMatchObject({ month: "2026-12", open: true });
   });
   it("keeps the previous month open until the 11th", () => {
-    expect(nextInvoiceable("2027-01-10", seeded)).toMatchObject({ month: "2026-12", open: true });
-    expect(nextInvoiceable("2027-01-11", seeded)).toMatchObject({ month: "2027-01", open: false, opensOn: "2027-01-31" });
+    expect(nextInvoiceable("tax", "2027-01-10", seeded)).toMatchObject({ month: "2026-12", open: true });
+    expect(nextInvoiceable("tax", "2027-01-11", seeded)).toMatchObject({ month: "2027-01", open: false, opensOn: "2027-01-31" });
   });
-  it("picks the earliest uninvoiced open month", () => {
-    expect(nextInvoiceable("2026-11-30", seeded.slice(0, 2))).toMatchObject({ month: "2026-11", invoiceNumber: 16, open: true });
+  it("picks the earliest uninvoiced open month per kind", () => {
+    const taxOnly = seeded.filter((r) => !(r.kind === "tax" && r.serviceMonth === "2026-11"));
+    expect(nextInvoiceable("tax", "2026-11-30", taxOnly)).toMatchObject({ month: "2026-11", invoiceNumber: "CBS/26-27/0003", open: true });
+    expect(nextInvoiceable("reimbursement", "2026-11-30", taxOnly)).toBeNull();
   });
   it("re-invoices a cancelled month with the next number", () => {
     expect(
-      nextInvoiceable("2026-12-31", [...seeded, { serviceMonth: "2026-12", invoiceNumber: 17, status: "cancelled" }]),
-    ).toMatchObject({ month: "2026-12", invoiceNumber: 18 });
+      nextInvoiceable("tax", "2026-12-31", [...seeded, { kind: "tax", serviceMonth: "2026-12", invoiceNumber: "CBS/26-27/0004", status: "cancelled" }]),
+    ).toMatchObject({ month: "2026-12", invoiceNumber: "CBS/26-27/0005" });
+  });
+  it("restarts the sequence in a new financial year", () => {
+    const all = [...seeded, ...["2026-12", "2027-01", "2027-02", "2027-03"].map((m, i) => ({ kind: "tax" as const, serviceMonth: m, invoiceNumber: `CBS/26-27/${String(4 + i).padStart(4, "0")}`, status: "issued" }))];
+    expect(nextInvoiceable("tax", "2027-04-30", all)).toMatchObject({ month: "2027-04", invoiceNumber: "CBS/27-28/0001" });
+  });
+});
+
+describe("numbers", () => {
+  it("financialYear", () => {
+    expect(financialYear("2027-03-31")).toBe("26-27");
+    expect(financialYear("2027-04-01")).toBe("27-28");
+  });
+  it("nextNumber", () => {
+    const s = ["CBS/26-27/0001", "CBS/26-27/0002", "CBS/26-27/0003"];
+    expect(nextNumber("CBS", "2026-12-31", s)).toBe("CBS/26-27/0004");
+    expect(nextNumber("CBS", "2027-04-30", s)).toBe("CBS/27-28/0001");
+    expect(nextNumber("CBE", "2026-12-31", ["CBE/26-27/0003", "CBE/26-27/0004", ...s])).toBe("CBE/26-27/0005");
+    expect(nextNumber("CBS", "2026-12-31", ["CBS/26-27/9999"])).toBe("CBS/26-27/10000");
+  });
+});
+
+describe("reimbursement helpers", () => {
+  it("detail and replaces", () => {
+    expect(reimbursementDetail("2026-11")).toBe("Expenses at actual cost for November 2026");
+    expect(formatReplaces({ number: "R9", date: "2026-09-30" })).toBe("Replaces invoice No. R9 dated 30.09.2026");
+  });
+  it("parseItems validates", () => {
+    expect(parseItems([])).toMatchObject({ ok: false });
+    expect(parseItems("x")).toMatchObject({ ok: false });
+    expect(parseItems([{ section: "A", description: "B", amountPaise: 100.5 }])).toMatchObject({ ok: false });
+    expect(parseItems([{ section: "A", description: "B", amountPaise: 0 }])).toMatchObject({ ok: false });
+    expect(parseItems([{ section: " ", description: "B", amountPaise: 5 }])).toMatchObject({ ok: false });
+    expect(parseItems([{ section: "A", description: "x".repeat(201), amountPaise: 5 }])).toMatchObject({ ok: false });
+    expect(parseItems(Array(51).fill({ section: "A", description: "B", amountPaise: 5 }))).toMatchObject({ ok: false });
+    expect(parseItems([{ section: " A ", description: " B ", amountPaise: 5 }])).toEqual({
+      ok: true, items: [{ section: "A", description: "B", amountPaise: 5 }],
+    });
+  });
+  it("itemsTotal", () => {
+    expect(itemsTotal([{ amountPaise: 100000 }, { amountPaise: 116300 }] as never)).toBe(216300);
   });
 });
 

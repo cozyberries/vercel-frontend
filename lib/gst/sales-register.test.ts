@@ -156,7 +156,7 @@ describe("buildSalesRegister", () => {
       expect(r.totals.servicesIssued).toBe(1);
       expect(r.totals.servicesCancelled).toBe(0);
       expect(r.totals.combinedNet.valuePaise).toBe(r.totals.net.valuePaise + r.totals.b2b.valuePaise + 17700000);
-      expect(r.documents).toContainEqual({ from: "16", to: "16", total: 1, cancelled: 0 });
+      expect(r.documents).toContainEqual({ from: "CBS/26-27/0003", to: "CBS/26-27/0003", total: 1, cancelled: 0 });
       expect(r.hsnB2b.find((h) => h.hsn === "998314")).toMatchObject({ ratePercent: 18, net: { valuePaise: 17700000 } });
     });
 
@@ -169,7 +169,7 @@ describe("buildSalesRegister", () => {
       expect(r.totals.services.valuePaise).toBe(0);
       expect(r.totals.combinedNet.valuePaise).toBe(0);
       expect(r.hsnB2b).toEqual([]);
-      expect(r.documents).toContainEqual({ from: "16", to: "16", total: 1, cancelled: 1 });
+      expect(r.documents).toContainEqual({ from: "CBS/26-27/0003", to: "CBS/26-27/0003", total: 1, cancelled: 1 });
     });
 
     it("is identical to before when there are no services", () => {

@@ -1,5 +1,6 @@
 import {
   SERVICE_CLIENT,
+  REIMBURSEMENT_TITLE,
   SERVICE_GST_RATE_PERCENT,
   SERVICE_INVOICES_FROM,
   SERVICE_SAC_DESCRIPTION,
@@ -7,7 +8,7 @@ import {
   SERVICE_TITLE,
 } from "@/lib/config/business";
 import { firstOpenDay } from "@/lib/retail/dates";
-import type { NextInvoiceable } from "./types";
+import type { NextInvoiceable, ServiceInvoiceItem, ServiceInvoiceKind } from "./types";
 
 // Client-safe: no server imports. Used by the admin page preview and the API routes.
 
@@ -50,19 +51,43 @@ export function serviceDetail(month: string): string {
   return `${SERVICE_SAC_DESCRIPTION} for ${longMonth(month)}`;
 }
 
+export function reimbursementDetail(month: string): string {
+  return `Expenses at actual cost for ${longMonth(month)}`;
+}
+
+/** Financial year (April to March) of an ISO date, e.g. "2027-03-31" -> "26-27". */
+export function financialYear(isoDate: string): string {
+  const [y, m] = isoDate.split("-").map(Number);
+  const start = m >= 4 ? y : y - 1;
+  return `${String(start % 100).padStart(2, "0")}-${String((start + 1) % 100).padStart(2, "0")}`;
+}
+
+/** Same as public.service_next_number: 1 + the highest seq for this series and year, cancelled included. */
+export function nextNumber(series: "CBS" | "CBE", invoiceDate: string, existing: string[]): string {
+  const prefix = `${series}/${financialYear(invoiceDate)}/`;
+  const max = existing.reduce((acc, n) => {
+    if (!n.startsWith(prefix)) return acc;
+    const seq = Number(n.slice(prefix.length));
+    return Number.isInteger(seq) ? Math.max(acc, seq) : acc;
+  }, 0);
+  return prefix + String(max + 1).padStart(4, "0");
+}
+
 /**
  * The earliest month, from SERVICE_INVOICES_FROM to the current IST month, with
- * no issued invoice and an invoice date that is not in a closed (filed) month.
+ * no issued invoice of this kind and an invoice date that is not in a closed (filed) month.
  * `today` is the IST date, YYYY-MM-DD.
  */
 export function nextInvoiceable(
+  kind: ServiceInvoiceKind,
   today: string,
-  issued: { serviceMonth: string; invoiceNumber: number; status: string }[],
+  issued: { kind: ServiceInvoiceKind; serviceMonth: string; invoiceNumber: string; status: string }[],
 ): NextInvoiceable | null {
-  const invoiced = new Set(issued.filter((i) => i.status === "issued").map((i) => i.serviceMonth));
+  const invoiced = new Set(issued.filter((i) => i.kind === kind && i.status === "issued").map((i) => i.serviceMonth));
   const floor = firstOpenDay(today);
   const current = today.slice(0, 7);
-  const invoiceNumber = issued.reduce((max, i) => Math.max(max, i.invoiceNumber), 0) + 1;
+  const numbers = issued.map((i) => i.invoiceNumber);
+  const series = kind === "tax" ? "CBS" : "CBE";
 
   let [y, m] = SERVICE_INVOICES_FROM.split("-").map(Number);
   for (;;) {
@@ -71,14 +96,15 @@ export function nextInvoiceable(
     const dates = serviceMonthDates(month);
     if (!invoiced.has(month) && dates.invoiceDate >= floor) {
       return {
+        kind,
         month,
-        invoiceNumber,
+        invoiceNumber: nextNumber(series, dates.invoiceDate, numbers),
         ...dates,
         opensOn: dates.invoiceDate,
         open: today >= dates.invoiceDate,
-        title: SERVICE_TITLE,
-        detail: serviceDetail(month),
-        taxablePaise: SERVICE_TAXABLE_PAISE,
+        title: kind === "tax" ? SERVICE_TITLE : REIMBURSEMENT_TITLE,
+        detail: kind === "tax" ? serviceDetail(month) : reimbursementDetail(month),
+        taxablePaise: kind === "tax" ? SERVICE_TAXABLE_PAISE : 0,
       };
     }
     if (++m > 12) {
@@ -99,8 +125,43 @@ export function formatDotDate(isoDate: string): string {
   return `${d}.${m}.${y}`;
 }
 
-export function serviceInvoiceFilename(month: string): string {
-  return `${longMonth(month)} Invoice-Cellstrat.pdf`;
+/** "Replaces invoice No. 14 dated 30.09.2026". */
+export function formatReplaces(r: { number: string; date: string }): string {
+  return `Replaces invoice No. ${r.number} dated ${formatDotDate(r.date)}`;
+}
+
+export function serviceInvoiceFilename(kind: ServiceInvoiceKind, month: string): string {
+  return kind === "tax"
+    ? `${longMonth(month)} Invoice-Cellstrat.pdf`
+    : `${longMonth(month)} Reimbursement Invoice-Cellstrat.pdf`;
+}
+
+export function itemsTotal(items: Pick<ServiceInvoiceItem, "amountPaise">[]): number {
+  return items.reduce((sum, i) => sum + i.amountPaise, 0);
+}
+
+type ParsedItems =
+  | { ok: true; items: { section: string; description: string; amountPaise: number }[] }
+  | { ok: false; error: string };
+
+/** Validates reimbursement items from a request body: 1-50, trimmed text up to 200, whole paise above zero. */
+export function parseItems(raw: unknown): ParsedItems {
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > 50) {
+    return { ok: false, error: "Add between 1 and 50 items" };
+  }
+  const items: { section: string; description: string; amountPaise: number }[] = [];
+  for (const r of raw) {
+    const o = (r ?? {}) as Record<string, unknown>;
+    const section = typeof o.section === "string" ? o.section.trim() : "";
+    const description = typeof o.description === "string" ? o.description.trim() : "";
+    if (!section || section.length > 200) return { ok: false, error: "Each item needs a section of up to 200 characters" };
+    if (!description || description.length > 200) return { ok: false, error: "Each item needs a description of up to 200 characters" };
+    if (typeof o.amountPaise !== "number" || !Number.isInteger(o.amountPaise) || o.amountPaise <= 0) {
+      return { ok: false, error: "Each amount must be a positive whole number of paise" };
+    }
+    items.push({ section, description, amountPaise: o.amountPaise });
+  }
+  return { ok: true, items };
 }
 
 /** The `p_buyer` jsonb for public.service_invoice_issue. */

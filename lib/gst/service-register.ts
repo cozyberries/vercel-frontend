@@ -22,6 +22,6 @@ export function toServiceB2bInvoice(inv: ServiceInvoice): B2bInvoice {
     ratePercent: inv.ratePercent,
     status: inv.status === "cancelled" ? "cancelled" : "valid",
     amounts,
-    lines: [{ hsn: inv.sac, quantity: 0, ...amounts }],
+    lines: [{ hsn: inv.sac ?? "", quantity: 0, ...amounts }],
   };
 }

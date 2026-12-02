@@ -38,7 +38,7 @@ export default function ServicesClient() {
       )}
       {data ? (
         <div className="space-y-4">
-          {data.next && <NextInvoiceCard key={data.next.month} next={data.next} onIssued={refresh} />}
+          {data.next.tax && <NextInvoiceCard key={data.next.tax.month} next={data.next.tax} onIssued={refresh} />}
           {data.items.length === 0 ? (
             <EmptyState title="No invoices yet" />
           ) : (

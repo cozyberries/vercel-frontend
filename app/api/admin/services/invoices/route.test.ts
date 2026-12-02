@@ -15,7 +15,11 @@ import { GET, POST } from "./route";
 
 const row = (n: number, month: string, date: string, status = "issued") => ({
   id: `00000000-0000-4000-8000-00000000000${n}`,
-  invoice_number: n,
+  kind: "tax",
+  invoice_number: `CBS/26-27/${String(n - 13).padStart(4, "0")}`,
+  replaces_number: null,
+  replaces_date: null,
+  service_invoice_items: [],
   service_month: month,
   invoice_date: date,
   period_from: `${month}-01`,
@@ -74,7 +78,7 @@ describe("GET /api/admin/services/invoices", () => {
     expect(body.items).toHaveLength(3);
     // Today is 2 Dec: November's invoice (30 Nov) is still open, October's (31 Oct) is closed.
     expect(body.items.map((i: { canCancel: boolean }) => i.canCancel)).toEqual([true, false, false]);
-    expect(body.next.month).toBe("2026-12");
+    expect(body.next.tax.month).toBe("2026-12");
   });
 
   it("never lets a cancelled invoice be cancelled again", async () => {
@@ -97,7 +101,7 @@ describe("POST /api/admin/services/invoices", () => {
       p_buyer: serviceBuyerJson(),
       p_actor: "admin-1",
     });
-    expect((await res.json()).invoice.invoiceNumber).toBe(16);
+    expect((await res.json()).invoice.invoiceNumber).toBe("CBS/26-27/0003");
   });
 
   it("401s a guest and 403s a customer", async () => {

@@ -35,7 +35,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
     return new NextResponse(new Uint8Array(pdf), {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `inline; filename="${serviceInvoiceFilename(inv.serviceMonth)}"`,
+        "Content-Disposition": `inline; filename="${serviceInvoiceFilename(inv.kind, inv.serviceMonth)}"`,
         "Cache-Control": "private, no-store",
         "X-Robots-Tag": "noindex",
       },
