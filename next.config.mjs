@@ -58,6 +58,8 @@ const nextConfig = {
   // scripts/check-bill-trace.mjs (postbuild).
   outputFileTracingIncludes: {
     '/bill/**': ['./node_modules/pdfkit/js/standard-fonts/**'],
+    // Cellstrat invoice PDF: Noto Sans (for the ₹ glyph) is read from disk at render time.
+    '/api/admin/services/**': ['./lib/service-invoices/fonts/**', './node_modules/pdfkit/js/standard-fonts/**'],
   },
   images: {
     unoptimized: true,
