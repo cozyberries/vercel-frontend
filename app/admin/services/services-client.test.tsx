@@ -9,11 +9,12 @@ import ServicesClient from "./services-client";
 vi.mock("pdfjs-dist", () => ({
   GlobalWorkerOptions: {},
   getDocument: () => ({
+    destroy: () => Promise.resolve(),
     promise: Promise.resolve({
       numPages: 1,
       getPage: async () => ({
         getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }),
-        render: () => ({ promise: Promise.resolve() }),
+        render: () => ({ promise: Promise.resolve(), cancel: () => {} }),
       }),
     }),
   }),
@@ -332,4 +333,94 @@ describe("ServicesClient", () => {
       expect(screen.queryByTestId("pdf-preview")).toBeNull();
     });
   });
+  it("drops a tax preview that finishes after the form was edited", async () => {
+    let release!: (r: Response) => void;
+    vi.stubGlobal("fetch", vi.fn((url: string, _init?: RequestInit) =>
+      url === "/api/admin/services/preview"
+        ? new Promise<Response>((r) => { release = r; })
+        : Promise.resolve(json(list()))));
+    renderPage();
+    await screen.findByTestId("next-invoice");
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    await waitFor(() => expect(release).toBeDefined());
+    fireEvent.change(screen.getByLabelText("Taxable amount (₹)"), { target: { value: "5.00" } });
+    release(new Response(pdfBlob(), { status: 200 }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByTestId("pdf-preview")).toBeNull();
+  });
+
+  describe("reimbursement edits", () => {
+    const withReimb = () => list({ next: { tax: null, reimbursement: next({ kind: "reimbursement", invoiceNumber: "CBE/26-27/0002", open: true }) } });
+    const setup = async (fetchImpl?: (u: string, i?: RequestInit) => Promise<Response>) => {
+      const fetchMock = vi.fn(fetchImpl ?? (async (_u: string, init?: RequestInit) => init?.method === "POST" ? json({ invoice: invoice16() }, 201) : json(withReimb())));
+      vi.stubGlobal("fetch", fetchMock);
+      renderPage();
+      await screen.findByTestId("next-reimbursement");
+      return fetchMock;
+    };
+    const fill = (si: number, ri: number, d: string, a: string) => {
+      fireEvent.change(screen.getByLabelText(`Item ${si}.${ri} description`), { target: { value: d } });
+      fireEvent.change(screen.getByLabelText(`Item ${si}.${ri} amount (₹)`), { target: { value: a } });
+    };
+
+    it("removes an item, an event, and falls back to one blank row", async () => {
+      const fetchMock = await setup();
+      fireEvent.change(screen.getByLabelText("Event 1"), { target: { value: "A" } });
+      fill(1, 1, "a1", "10");
+      fireEvent.click(screen.getByRole("button", { name: "Add item" }));
+      fill(1, 2, "a2", "20");
+      fireEvent.click(screen.getByRole("button", { name: "Add event" }));
+      fireEvent.change(screen.getByLabelText("Event 2"), { target: { value: "B" } });
+      fill(2, 1, "b1", "30");
+      fireEvent.click(screen.getByRole("button", { name: "Remove item 1.1" }));
+      expect(screen.getByLabelText("Item 1.1 description")).toHaveValue("a2");
+      expect(screen.getByTestId("next-reimbursement")).toHaveTextContent("Total: ₹50.00");
+      fireEvent.click(screen.getByRole("button", { name: "Remove event 1" }));
+      expect(screen.getByLabelText("Event 1")).toHaveValue("B");
+      expect(screen.queryByLabelText("Event 2")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Issue reimbursement" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Confirm and issue" }));
+      await waitFor(() => {
+        const post = fetchMock.mock.calls.find(([, i]) => (i as RequestInit | undefined)?.method === "POST");
+        expect(JSON.parse((post![1] as RequestInit).body as string).items).toEqual([{ section: "B", description: "b1", amountPaise: 3000 }]);
+      });
+    });
+
+    it("removing the last item leaves one empty event and item", async () => {
+      await setup();
+      fireEvent.change(screen.getByLabelText("Event 1"), { target: { value: "A" } });
+      fill(1, 1, "a1", "10");
+      fireEvent.click(screen.getByRole("button", { name: "Remove item 1.1" }));
+      expect(screen.getByLabelText("Event 1")).toHaveValue("");
+      expect(screen.getByLabelText("Item 1.1 description")).toHaveValue("");
+      expect(screen.getByLabelText("Item 1.1 amount (₹)")).toHaveValue("");
+      expect(screen.queryByLabelText("Event 2")).toBeNull();
+    });
+
+    it("keeps unparseable amounts invalid with a specific message", async () => {
+      await setup();
+      fireEvent.change(screen.getByLabelText("Event 1"), { target: { value: "A" } });
+      fill(1, 1, "a1", "abc");
+      expect(screen.getByText("Enter amounts in rupees, e.g. 1163 or 1163.50")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Issue reimbursement" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Preview" })).toBeDisabled();
+    });
+
+    it("drops a reimbursement preview that finishes after an edit, and removing clears a shown one", async () => {
+      let release!: (r: Response) => void;
+      await setup((url, init) =>
+        url === "/api/admin/services/preview"
+          ? new Promise<Response>((r) => { release = r; })
+          : Promise.resolve(init?.method === "POST" ? json({}) : json(withReimb())));
+      fireEvent.change(screen.getByLabelText("Event 1"), { target: { value: "A" } });
+      fill(1, 1, "a1", "10");
+      fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+      await waitFor(() => expect(release).toBeDefined());
+      fireEvent.change(screen.getByLabelText("Item 1.1 amount (₹)"), { target: { value: "11" } });
+      release(new Response(pdfBlob(), { status: 200 }));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(screen.queryByTestId("pdf-preview")).toBeNull();
+    });
+  });
+
 });

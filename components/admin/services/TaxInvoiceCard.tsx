@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { ActionSheet, ErrorBanner } from "@/components/admin/kit";
@@ -19,6 +19,7 @@ export default function TaxInvoiceCard({ next, onIssued }: { next: NextInvoiceab
   const [detail, setDetail] = useState(next.detail);
   const [confirming, setConfirming] = useState(false);
   const [preview, setPreview] = useState<Blob | null>(null);
+  const version = useRef(0);
   const paise = rupeesToPaise(rupees);
   const textOk = title.trim() !== "" && detail.trim() !== "";
   const tax = paise === null ? null : serviceTax(paise);
@@ -34,11 +35,18 @@ export default function TaxInvoiceCard({ next, onIssued }: { next: NextInvoiceab
     onError: () => setConfirming(false),
   });
   const previewMut = useMutation({
-    mutationFn: () => fetchPreviewBlob({ kind: "tax", ...body }),
-    onSuccess: setPreview,
+    mutationFn: async () => {
+      const v = version.current;
+      return { v, blob: await fetchPreviewBlob({ kind: "tax", ...body }) };
+    },
+    // An edit made while the request was in flight bumps the version, so the stale PDF is dropped.
+    onSuccess: ({ v, blob }) => {
+      if (v === version.current) setPreview(blob);
+    },
   });
   const edited = (set: (v: string) => void) => (e: { target: { value: string } }) => {
     set(e.target.value);
+    version.current += 1;
     issue.reset();
     previewMut.reset();
     setPreview(null);

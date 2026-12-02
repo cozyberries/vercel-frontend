@@ -6,6 +6,11 @@ const getDocument = vi.fn();
 vi.mock("pdfjs-dist", () => ({ GlobalWorkerOptions: {}, getDocument: (...a: unknown[]) => getDocument(...a) }));
 import PdfPreview from "./PdfPreview";
 
+const docOf = () => ({
+  numPages: 1,
+  getPage: async () => ({ getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }), render: () => ({ promise: Promise.resolve(), cancel: vi.fn() }) }),
+});
+
 const blob = new Blob(["%PDF"], { type: "application/pdf" });
 
 describe("PdfPreview", () => {
@@ -34,5 +39,39 @@ describe("PdfPreview", () => {
     render(<PdfPreview source={{ blob }} onClose={() => {}} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Invalid PDF");
     expect(screen.queryByRole("link", { name: "Download" })).toBeNull();
+  });
+
+  it("does not reload when the parent re-renders with an equal source", async () => {
+    getDocument.mockImplementation(() => ({ destroy: vi.fn(), promise: Promise.resolve(docOf()) }));
+    const { rerender, container } = render(<PdfPreview source={{ blob }} onClose={() => {}} />);
+    await waitFor(() => expect(container.querySelectorAll("canvas")).toHaveLength(1));
+    rerender(<PdfPreview source={{ blob }} onClose={() => {}} />);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(getDocument).toHaveBeenCalledTimes(1);
+  });
+
+  it("destroys the document on unmount and on a source change", async () => {
+    const destroys: ReturnType<typeof vi.fn>[] = [];
+    getDocument.mockImplementation(() => {
+      const d = vi.fn();
+      destroys.push(d);
+      return { destroy: d, promise: Promise.resolve(docOf()) };
+    });
+    const other = new Blob(["%PDF-2"], { type: "application/pdf" });
+    const { rerender, unmount, container } = render(<PdfPreview source={{ blob }} onClose={() => {}} />);
+    await waitFor(() => expect(container.querySelectorAll("canvas")).toHaveLength(1));
+    rerender(<PdfPreview source={{ blob: other }} onClose={() => {}} />);
+    expect(destroys[0]).toHaveBeenCalled();
+    await waitFor(() => expect(destroys).toHaveLength(2));
+    unmount();
+    expect(destroys[1]).toHaveBeenCalled();
+  });
+
+  it("shows an error instead of a canvas when there is no 2d context", async () => {
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never;
+    getDocument.mockReturnValue({ destroy: vi.fn(), promise: Promise.resolve(docOf()) });
+    const { container } = render(<PdfPreview source={{ blob }} onClose={() => {}} />);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(container.querySelectorAll("canvas")).toHaveLength(0);
   });
 });

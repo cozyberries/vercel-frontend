@@ -5,9 +5,9 @@ import { Button } from "@/components/ui/button";
 
 export type PdfSource = { url: string } | { blob: Blob };
 
-async function loadBytes(source: PdfSource): Promise<ArrayBuffer> {
-  if ("blob" in source) return source.blob.arrayBuffer();
-  const res = await fetch(source.url, { credentials: "same-origin", cache: "no-store" });
+async function loadBytes(blob: Blob | undefined, url: string | undefined, signal: AbortSignal): Promise<ArrayBuffer> {
+  if (blob) return blob.arrayBuffer();
+  const res = await fetch(url!, { credentials: "same-origin", cache: "no-store", signal });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err?.error || "Could not load the PDF");
@@ -36,13 +36,22 @@ export default function PdfPreview({
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [message, setMessage] = useState("");
 
+  const blob = "blob" in source ? source.blob : undefined;
+  const url = "url" in source ? source.url : undefined;
+
   useEffect(() => {
     let cancelled = false;
+    const abort = new AbortController();
+    let task: { destroy: () => unknown } | null = null;
+    let renderTask: { cancel: () => void } | null = null;
     setState("loading");
     (async () => {
       try {
-        const [pdfjs, data] = await Promise.all([loadPdfjs(), loadBytes(source)]);
-        const doc = await pdfjs.getDocument({ data: new Uint8Array(data) }).promise;
+        const [pdfjs, data] = await Promise.all([loadPdfjs(), loadBytes(blob, url, abort.signal)]);
+        if (cancelled) return;
+        const loading = pdfjs.getDocument({ data: new Uint8Array(data) });
+        task = loading;
+        const doc = await loading.promise;
         const host = pagesRef.current;
         if (cancelled || !host) return;
         host.replaceChildren();
@@ -61,12 +70,13 @@ export default function PdfPreview({
           canvas.style.height = "auto";
           canvas.className = "mb-3 block rounded border border-cb-border bg-white";
           const ctx = canvas.getContext("2d");
-          if (ctx) {
-            await page.render({
-              canvasContext: ctx,
-              viewport: page.getViewport({ scale: scale * ratio }),
-            }).promise;
-          }
+          if (!ctx) throw new Error("Could not draw the PDF in this browser");
+          const rendering = page.render({
+            canvasContext: ctx,
+            viewport: page.getViewport({ scale: scale * ratio }),
+          });
+          renderTask = rendering;
+          await rendering.promise;
           if (cancelled) return;
           host.appendChild(canvas);
         }
@@ -79,8 +89,11 @@ export default function PdfPreview({
     })();
     return () => {
       cancelled = true;
+      abort.abort();
+      try { renderTask?.cancel(); } catch { /* already finished */ }
+      try { void task?.destroy(); } catch { /* already destroyed */ }
     };
-  }, [source]);
+  }, [blob, url]);
 
   return (
     <div data-testid="pdf-preview" className="rounded-2xl border border-cb-border bg-cb-white p-3">
