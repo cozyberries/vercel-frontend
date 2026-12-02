@@ -13,9 +13,9 @@ import { NextRequest } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase-server";
 import { GET, POST } from "./route";
 
-const row = (n: number, month: string, date: string, status = "issued") => ({
+const row = (n: number, month: string, date: string, status = "issued", kind = "tax") => ({
   id: `00000000-0000-4000-8000-00000000000${n}`,
-  kind: "tax",
+  kind,
   invoice_number: `CBS/26-27/${String(n - 13).padStart(4, "0")}`,
   replaces_number: null,
   replaces_date: null,
@@ -45,6 +45,11 @@ const row = (n: number, month: string, date: string, status = "issued") => ({
   created_at: "2026-11-30T10:00:00Z",
 });
 const ROWS = [row(16, "2026-11", "2026-11-30"), row(15, "2026-10", "2026-10-31"), row(14, "2026-09", "2026-09-30")];
+const REIMB = [
+  { ...row(26, "2026-11", "2026-11-30", "issued", "reimbursement"), invoice_number: "CBE/26-27/0003" },
+  { ...row(25, "2026-10", "2026-10-31", "issued", "reimbursement"), invoice_number: "CBE/26-27/0002" },
+  { ...row(24, "2026-09", "2026-09-30", "issued", "reimbursement"), invoice_number: "CBE/26-27/0001" },
+];
 
 const BODY = { month: "2026-12", taxablePaise: 15000000, title: "Professional services", detail: "For December 2026" };
 const post = (body: unknown) =>
@@ -79,6 +84,15 @@ describe("GET /api/admin/services/invoices", () => {
     // Today is 2 Dec: November's invoice (30 Nov) is still open, October's (31 Oct) is closed.
     expect(body.items.map((i: { canCancel: boolean }) => i.canCancel)).toEqual([true, false, false]);
     expect(body.next.tax.month).toBe("2026-12");
+  });
+
+  it("returns the next tax and reimbursement invoice of both kinds", async () => {
+    h.from.mockReturnValue(chain({ data: [...ROWS, ...REIMB], error: null }));
+    const body = await (await GET()).json();
+    expect(body.items).toHaveLength(6);
+    expect(body.next.tax.invoiceNumber).toBe("CBS/26-27/0004");
+    expect(body.next.reimbursement.month).toBe("2026-12");
+    expect(body.next.reimbursement.invoiceNumber).toBe("CBE/26-27/0004");
   });
 
   it("never lets a cancelled invoice be cancelled again", async () => {

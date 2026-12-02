@@ -14,7 +14,7 @@ type Ctx = { params: Promise<{ id: string }> };
 const notFound = () => NextResponse.json({ error: "Not found" }, { status: 404 });
 
 /** The Cellstrat tax invoice as a PDF, built fresh per request. Never cached. */
-export async function GET(_request: NextRequest, { params }: Ctx) {
+export async function GET(request: NextRequest, { params }: Ctx) {
   const gate = await requireAdmin();
   if (gate.response) return gate.response;
   const { id } = await params;
@@ -35,7 +35,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
     return new NextResponse(new Uint8Array(pdf), {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `inline; filename="${serviceInvoiceFilename(inv.kind, inv.serviceMonth)}"`,
+        "Content-Disposition": `${request.nextUrl.searchParams.get("download") === "1" ? "attachment" : "inline"}; filename="${serviceInvoiceFilename(inv.kind, inv.serviceMonth)}"`,
         "Cache-Control": "private, no-store",
         "X-Robots-Tag": "noindex",
       },

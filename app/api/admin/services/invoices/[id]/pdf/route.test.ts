@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { invoice16 } from "@/lib/service-invoices/__fixtures__";
+import { invoice16, reimbursementFixture } from "@/lib/service-invoices/__fixtures__";
 import { ADMIN_USER, CUSTOMER_USER } from "@/app/api/admin/retail/__fixtures__/route-mocks";
 
 const h = vi.hoisted(() => ({ user: null as unknown, fetchServiceInvoice: vi.fn() }));
@@ -15,7 +15,7 @@ import { createAdminSupabaseClient } from "@/lib/supabase-server";
 import { GET } from "./route";
 
 const ID = "44444444-4444-4444-8444-444444444444";
-const get = (id = ID) => GET(new NextRequest(`http://localhost/api/admin/services/invoices/${id}/pdf`), { params: Promise.resolve({ id }) });
+const get = (id = ID, q = "") => GET(new NextRequest(`http://localhost/api/admin/services/invoices/${id}/pdf${q}`), { params: Promise.resolve({ id }) });
 
 beforeEach(() => {
   h.user = ADMIN_USER;
@@ -56,5 +56,17 @@ describe("GET /api/admin/services/invoices/[id]/pdf", () => {
     expect(res.headers.get("Cache-Control")).toBe("private, no-store");
     expect(res.headers.get("X-Robots-Tag")).toBe("noindex");
     expect(res.headers.get("Content-Disposition")).toBe('inline; filename="November 2026 Invoice-Cellstrat.pdf"');
+  });
+
+  it("downloads as an attachment with ?download=1", async () => {
+    h.fetchServiceInvoice.mockResolvedValue(invoice16({ id: ID }));
+    const res = await get(ID, "?download=1");
+    expect(res.headers.get("Content-Disposition")).toMatch(/^attachment;/);
+  });
+
+  it("names a reimbursement invoice by its kind", async () => {
+    h.fetchServiceInvoice.mockResolvedValue(reimbursementFixture({ id: ID }));
+    const res = await get();
+    expect(res.headers.get("Content-Disposition")).toBe('inline; filename="October 2026 Reimbursement Invoice-Cellstrat.pdf"');
   });
 });
