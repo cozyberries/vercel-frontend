@@ -80,13 +80,16 @@ export default function ServicesClient() {
 
 function NextInvoiceCard({ next, onIssued }: { next: NextInvoiceable; onIssued: () => Promise<unknown> | void }) {
   const [rupees, setRupees] = useState((next.taxablePaise / 100).toFixed(2));
+  const [title, setTitle] = useState(next.title);
+  const [detail, setDetail] = useState(next.detail);
   const [confirming, setConfirming] = useState(false);
   const paise = rupeesToPaise(rupees);
+  const textOk = title.trim() !== "" && detail.trim() !== "";
   const tax = paise === null ? null : serviceTax(paise);
 
   const issue = useMutation({
     mutationFn: () =>
-      sendJson(API, { month: next.month, taxablePaise: paise, title: next.title, detail: next.detail }),
+      sendJson(API, { month: next.month, taxablePaise: paise, title: title.trim(), detail: detail.trim() }),
     // Returning the refetch keeps the mutation pending (Issue disabled) until the list shows the new invoice.
     onSuccess: () => {
       setConfirming(false);
@@ -101,8 +104,34 @@ function NextInvoiceCard({ next, onIssued }: { next: NextInvoiceable; onIssued: 
       <p className="mt-0.5 text-sm text-cb-muted-fg">
         No. {next.invoiceNumber} · dated {formatDotDate(next.invoiceDate)}
       </p>
-      <p className="mt-2 text-sm text-cb-fg">{next.title}</p>
-      <p className="text-sm text-cb-muted-fg">{next.detail}</p>
+      <label htmlFor="service-title" className="mt-3 block text-sm font-medium text-cb-fg">
+        Title
+      </label>
+      <input
+        id="service-title"
+        value={title}
+        maxLength={200}
+        required
+        onChange={(e) => {
+          setTitle(e.target.value);
+          issue.reset();
+        }}
+        className="mt-1 w-full rounded-xl border border-cb-border bg-cb-white px-3 py-2 text-base"
+      />
+      <label htmlFor="service-detail" className="mt-3 block text-sm font-medium text-cb-fg">
+        Detail
+      </label>
+      <input
+        id="service-detail"
+        value={detail}
+        maxLength={300}
+        required
+        onChange={(e) => {
+          setDetail(e.target.value);
+          issue.reset();
+        }}
+        className="mt-1 w-full rounded-xl border border-cb-border bg-cb-white px-3 py-2 text-base"
+      />
       {issue.isError && <div className="mt-3"><ErrorBanner message={(issue.error as Error).message} /></div>}
       <label htmlFor="service-taxable" className="mt-3 block text-sm font-medium text-cb-fg">
         Taxable amount (₹)
@@ -128,7 +157,7 @@ function NextInvoiceCard({ next, onIssued }: { next: NextInvoiceable; onIssued: 
       )}
       <Button
         className="mt-4 w-full rounded-full"
-        disabled={!next.open || paise === null || issue.isPending}
+        disabled={!next.open || paise === null || !textOk || issue.isPending}
         onClick={() => setConfirming(true)}
       >
         Issue invoice

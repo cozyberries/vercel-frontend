@@ -7,26 +7,50 @@
 // `outputFileTracingIncludes` entry in next.config.mjs the fonts are missing
 // from the Vercel function and every bill link 500s with
 // "Cannot find module …/pdfkit/js/standard-fonts/Helvetica.cjs".
+// The Cellstrat service-invoice PDF route is checked the same way, and must also
+// list its Noto Sans font files (read from disk at render time).
 // Runs as `postbuild`, so a regression fails the build instead of production.
 import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 
-const TRACE = ".next/server/app/bill/[orderId]/[sig]/route.js.nft.json";
-const REQUIRED = ["Helvetica.cjs", "HelveticaBold.cjs"];
+const CHECKS = [
+  {
+    label: "/bill",
+    trace: ".next/server/app/bill/[orderId]/[sig]/route.js.nft.json",
+    standardFonts: ["Helvetica.cjs", "HelveticaBold.cjs"],
+    extra: [],
+  },
+  {
+    label: "service-invoice PDF",
+    trace: ".next/server/app/api/admin/services/invoices/[id]/pdf/route.js.nft.json",
+    standardFonts: ["Helvetica.cjs", "HelveticaBold.cjs"],
+    extra: [
+      "lib/service-invoices/fonts/NotoSans-Regular.ttf",
+      "lib/service-invoices/fonts/NotoSans-Bold.ttf",
+    ],
+  },
+];
 
-if (!existsSync(TRACE)) {
-  console.error(`check-bill-trace: ${TRACE} not found — did the build emit the /bill route?`);
-  process.exit(1);
+let failed = false;
+for (const { label, trace, standardFonts, extra } of CHECKS) {
+  if (!existsSync(trace)) {
+    console.error(`check-bill-trace: ${trace} not found — did the build emit the ${label} route?`);
+    failed = true;
+    continue;
+  }
+  const { files } = JSON.parse(readFileSync(trace, "utf8"));
+  const traced = new Set(files.map((f) => resolve(dirname(trace), f)));
+  const missing = [
+    ...standardFonts.filter(
+      (font) => ![...traced].some((f) => f.endsWith(`/pdfkit/js/standard-fonts/${font}`))
+    ),
+    ...extra.filter((file) => ![...traced].some((f) => f.endsWith(`/${file}`))),
+  ];
+  if (missing.length) {
+    console.error(`check-bill-trace: ${label} route bundle is missing: ${missing.join(", ")}`);
+    failed = true;
+  } else {
+    console.log(`check-bill-trace: ${label} route bundle includes ${[...standardFonts, ...extra].join(", ")}`);
+  }
 }
-
-const { files } = JSON.parse(readFileSync(TRACE, "utf8"));
-const traced = new Set(files.map((f) => resolve(".next/server/app/bill/[orderId]/[sig]", f)));
-const missing = REQUIRED.filter(
-  (font) => ![...traced].some((f) => f.endsWith(`/pdfkit/js/standard-fonts/${font}`))
-);
-
-if (missing.length) {
-  console.error(`check-bill-trace: /bill route bundle is missing pdfkit fonts: ${missing.join(", ")}`);
-  process.exit(1);
-}
-console.log(`check-bill-trace: /bill route bundle includes ${REQUIRED.join(", ")}`);
+if (failed) process.exit(1);

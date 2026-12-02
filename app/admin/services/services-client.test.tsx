@@ -159,4 +159,40 @@ describe("ServicesClient", () => {
     renderPage();
     expect(await screen.findByRole("alert")).toHaveTextContent("Forbidden");
   });
+
+  it("pre-fills title and detail, sends edited values, and disables Issue when title is empty", async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return json({ invoice: invoice16() }, 201);
+      return json(list({ next: next({ open: true }) }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage();
+    const title = (await screen.findByLabelText("Title")) as HTMLInputElement;
+    const detail = screen.getByLabelText("Detail") as HTMLInputElement;
+    expect(title.value).toBe("Reflexity AI – Architecture and Development");
+    expect(detail.value).toBe("Technical services (IT design and development) for December 2026");
+    expect(title).toHaveAttribute("maxlength", "200");
+    expect(detail).toHaveAttribute("maxlength", "300");
+
+    fireEvent.change(title, { target: { value: "  Edited title " } });
+    fireEvent.change(detail, { target: { value: "Edited detail" } });
+    fireEvent.click(screen.getByRole("button", { name: "Issue invoice" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm and issue" }));
+    await waitFor(() => {
+      const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+      expect(post).toBeTruthy();
+      const body = JSON.parse(post![1]!.body as string);
+      expect(body.title).toBe("Edited title");
+      expect(body.detail).toBe("Edited detail");
+    });
+  });
+
+  it("disables Issue when the title is empty", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json(list({ next: next({ open: true }) }))));
+    renderPage();
+    const title = await screen.findByLabelText("Title");
+    expect(screen.getByRole("button", { name: "Issue invoice" })).toBeEnabled();
+    fireEvent.change(title, { target: { value: "   " } });
+    expect(screen.getByRole("button", { name: "Issue invoice" })).toBeDisabled();
+  });
 });

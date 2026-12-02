@@ -57,8 +57,8 @@ const s = StyleSheet.create({
 
 const Lines = ({ lines }: { lines: string[] }) => (
   <>
-    {lines.map((l) => (
-      <Text key={l}>{l}</Text>
+    {lines.map((l, i) => (
+      <Text key={`${i}-${l}`}>{l}</Text>
     ))}
   </>
 );
