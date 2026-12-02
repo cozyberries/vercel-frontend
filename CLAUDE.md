@@ -15,7 +15,7 @@ The pre-merge custom JWT layer (`JWT_SECRET`, `lib/jwt-auth.ts`, `/api/auth/gene
 - **Avoiding RLS/GRANT drift on user-owned rows** — the notifications API (`/api/notifications`).
 - **Compensating deletes after a failed transaction** — rolling back a half-written order once the caller's own RLS-visible insert has already been confirmed (`/api/orders`, `/api/payments/confirm`).
 - **Writes to service-role-only tables** — tables in the admin/internal tier that hold PII and grant `anon`/`authenticated` nothing (`recent_activities` via `/api/activities`).
-- **Admin-gated routes** — `/api/admin/*` (impersonation, on-behalf orders, stall pickups, admin customer creation, orders list/edit, shipments, tracking, broadcast notifications, admins (super_admin via requireSuperAdmin()), dashboard/actions, dashboard/sales, stock, sales-register, retail consignment routes, services/invoices). `getUser()` then `isAdmin()` must both pass before the service-role client is created, and every write is scoped by the row id the admin acted on.
+- **Admin-gated routes** — `/api/admin/*` (impersonation, on-behalf orders, stall pickups, admin customer creation, orders list/edit, shipments, tracking, broadcast notifications, admins (super_admin via requireSuperAdmin()), dashboard/actions, dashboard/sales, stock, sales-register, retail consignment routes, services/invoices, services/reimbursements, services/preview). `getUser()` then `isAdmin()` must both pass before the service-role client is created, and every write is scoped by the row id the admin acted on.
 - **Signed public bill links** — `GET /bill/[orderId]/[sig]` only. There is no session: the HMAC over that exact order id (`INVOICE_LINK_SECRET`, compared with `timingSafeEqual`) is verified first, and the service role then reads that one order, read-only. The signature, not the client, is what authorises the id; never reuse this shape for anything that writes.
 - **Signed webhook intake** — `POST /api/webhooks/delhivery` (the `x-delhivery-token`
   header, compared constant-time, is the authorisation) and
@@ -59,7 +59,7 @@ npm run db:test-category-data            # Girls Coord Sets gender + category de
 npm run db:test-overrides                # admin price-override table + note backfill SQL tests (rolled back)
 npm run db:test-sales-register           # invoice_voided_at trigger, guard and invoice-number backfill (rolled back)
 npm run db:test-retail                   # retail consignment tables + functions SQL tests (rolled back)
-npm run db:test-service-invoices         # Cellstrat service invoices table + issue/cancel functions SQL tests (rolled back)
+npm run db:test-service-invoices         # Cellstrat service invoices: table, CBS/CBE series, reimbursement + issue/cancel functions, renumber/re-issue migrations (rolled back)
 npm run db:test-sales-ranking            # product_sales_ranks table + refresh triggers SQL tests (rolled back)
 npm run db:test-product-slugs            # 13 product slug fixes + Naughty Nuts print rename SQL tests (rolled back)
 npm run db:test-variant-slugs            # 65 variant slugs → product-size-print, past order skus follow (rolled back)
@@ -95,7 +95,7 @@ app/
   /admin/stock               # Admin: stock on hand, restock next, not selling, size gaps (live)
   /admin/sales-register      # Admin: monthly GST sales register preview + .xlsx for the CA (live)
   /admin/retail              # Admin: consignment shops, challans, monthly sales, returns, payments
-  /admin/services            # Admin: issue/cancel the monthly Cellstrat service invoice, download the PDF
+  /admin/services            # Admin: issue/cancel the monthly Cellstrat tax and reimbursement invoices, preview and download the PDF
   /admin/orders              # Admin order management (server-gated by role)
   /admin/impersonate         # Find or create a customer, then act as them
   /admin/admins              # super_admin: list, add, remove admins (role in app_metadata)
@@ -111,7 +111,7 @@ app/
   /api/admin/stock           # live stock metrics; no cache, no customer fields
   /api/admin/sales-register  # ?month=YYYY-MM JSON; /download → .xlsx; live, no cache
   /api/admin/retail/*        # shops, drafts, issue/cancel, PDFs, sales sheet, payments, discount rates (admin-gated)
-  /api/admin/services/*      # Cellstrat service invoices: list/issue, cancel, PDF (requireAdmin, no-store)
+  /api/admin/services/*      # Cellstrat service invoices: list/issue, cancel, reimbursements, preview (draft PDF, no writes), PDF (`?download=1` = attachment) (requireAdmin, no-store)
   /api/shipping/pincode-check   # Delhivery serviceability check
   /api/shipping/order-tracking  # Delhivery package tracking (auth + orderId; proxies carrier)
   /api/webhooks/delhivery    # Delhivery scan intake (x-delhivery-token)
@@ -217,14 +217,16 @@ app/
 - Tests: `npm run db:test-retail` (rolled back) and vitest under `lib/retail`, `app/api/admin/retail`, `app/admin/retail`, `components/admin/retail`.
 
 ### Service invoices (`/admin/services`)
-- The monthly GST tax invoice from Cozyberries to Cellstrat Information Systems (SAC 998314, technical services, CGST+SGST 9% each; buyer outside state 29 is refused). Spec: `docs/superpowers/specs/2026-12-02-cellstrat-service-invoices-design.md`. Added 2026-12-02; numbers 14, 15 and 16 (Sep-Nov) were seeded from the PDFs already sent. Reimbursement invoices (R9, R10, …) are NOT in the app; the local `cellstrat-invoice` skill script still makes them.
-- Table `public.service_invoices` is admin/internal tier (no grants, no policies, service role only). All writes go through `service_invoice_issue` / `service_invoice_cancel` (security definer, `search_path = ''`, service_role only). Migration 20261202120000, tests `npm run db:test-service-invoices` (rolled back).
-- Rules (`lib/service-invoices/rules.ts`): one invoice per service month; plain number series continuing 14, 15, 16…; invoice date = last day of the service month; issuable from that day until 00:00 IST on the 11th of the next month (GSTR-1 due date); cancel has the same cut-off; a cancelled number is never reused (the next issue takes the next number). Config (client, supplier, payment account, SAC) is in `lib/config/business.ts` (`SERVICE_CLIENT`, `SERVICE_SUPPLIER`, `PAYMENT_ACCOUNT`, `SERVICE_SAC`).
-- Routes: `GET|POST /api/admin/services/invoices`, `POST …/[id]/cancel`, `GET …/[id]/pdf`, all `requireAdmin()` first (every admin may issue; owner's decision 2026-12-02), `private, no-store`; the PDF is `noindex` and named `<Month YYYY> Invoice-Cellstrat.pdf`. Amount in words uses the shared helper ("Seventy Seven", no hyphen).
+- The monthly GST tax invoice from Cozyberries to Cellstrat Information Systems (SAC 998314, technical services, CGST+SGST 9% each; buyer outside state 29 is refused). Spec: `docs/superpowers/specs/2026-12-02-cellstrat-service-invoices-design.md`. Added 2026-12-02. Two kinds in one table (`service_invoices.kind` = `tax` | `reimbursement`): tax invoices `CBS/<yy-yy>/NNNN`, reimbursement invoices (pass-through of expenses, no GST) `CBE/<yy-yy>/NNNN`; each series restarts per financial year of the invoice date, next = max+1 with cancelled numbers counted (`service_next_number`). Reimbursement lines live in `service_invoice_items` (event heading, description, whole-rupee amount; `parseItems`/`itemsTotal`). Pre-app documents were re-issued under the new series with `replaces_number` / `replaces_date` (PDF line "Replaces invoice No. X dated DD.MM.YYYY", `formatReplaces`): 14/15/16 → CBS/26-27/0001..0003, R9/R10/R11 → CBE/26-27/0001..0003. The local `cellstrat-invoice` script is only for documents before the app (plain numbers ≤16, R-series ≤ R11).
+- Table `public.service_invoices` is admin/internal tier (no grants, no policies, service role only). All writes go through `service_invoice_issue` / `service_invoice_cancel` (security definer, `search_path = ''`, service_role only). Migrations 20261202120000 (table) then 20261202140000 (kind, text numbers, `service_invoice_items`, `service_reimbursement_issue`, renumber + R9-R11 insert); never re-run 20261202120000 after the second. Tests `npm run db:test-service-invoices` (rolled back).
+- Rules (`lib/service-invoices/rules.ts`): one invoice per service month; series per kind as above; invoice date = last day of the service month; issuable from that day until 00:00 IST on the 11th of the next month (GSTR-1 due date); cancel has the same cut-off; a cancelled number is never reused (the next issue takes the next number). Config (client, supplier, payment account, SAC) is in `lib/config/business.ts` (`SERVICE_CLIENT`, `SERVICE_SUPPLIER`, `PAYMENT_ACCOUNT`, `SERVICE_SAC`).
+- Routes: `GET|POST /api/admin/services/invoices`, `POST /api/admin/services/reimbursements` (`nextInvoiceable(kind, …)` rules, same cut-offs), `POST /api/admin/services/preview` (renders the draft PDF with a "DRAFT – not issued" banner, never writes), `POST …/[id]/cancel`, `GET …/[id]/pdf` (`?download=1` sends it as an attachment), all `requireAdmin()` first (every admin may issue; owner's decision 2026-12-02), `private, no-store`; the PDF is `noindex` and named `<Month YYYY> Invoice-Cellstrat.pdf` (tax) or `<Month YYYY> Reimbursement Invoice-Cellstrat.pdf`. Reimbursement PDF: `pdf-reimbursement.tsx`, shared pieces in `pdf-shared.tsx`. Amount in words uses the shared helper ("Seventy Seven", no hyphen).
 - PDF (`lib/service-invoices/pdf.tsx`, `@react-pdf/renderer`) uses Noto Sans (OFL, `lib/service-invoices/fonts/`) so the rupee sign renders. `next.config.mjs` `outputFileTracingIncludes['/api/admin/services/**']` ships those fonts plus pdfkit's standard font data; without it the PDF route fails on Vercel only. `trace-config.test.ts` guards it.
-- **Release order:** apply migration `supabase/migrations/20261202120000_service_invoices.sql` BEFORE the code reaches main. `loadSalesRegister` always reads `service_invoices`, so until the table exists `/admin/sales-register` and its .xlsx return 500 for every month. After applying, run `npm run db:lint` and `npm run db:probe`.
+- Page: a tax card and a reimbursement card (events + items, add/remove rows), each with Preview, which opens the draft in an in-page pdf.js viewer with Download. `pdfjs-dist` is dynamically imported on this admin page only, so storefront bundles do not carry it.
+- Sales register: CBS invoices are B2B rows with a Replaces column; reimbursements go on the sheet "Reimbursements (no GST)" plus a Summary block, outside every GST total and Documents issued.
+- **Release order:** apply migration `supabase/migrations/20261202140000_service_invoice_series.sql` (after 20261202120000), then deploy straight after: between the two the live page shows the old numbers. The code reads `service_invoices` (`kind`, items), so deploying first returns 500 on `/admin/services`, `/admin/sales-register` and its .xlsx. After applying, run `npm run db:lint` and `npm run db:probe`.
 - The payment QR is the static UPI payload decoded from the Word template (`PAYMENT_ACCOUNT`), not a per-invoice amount link; do not swap it for `lib/payments/upi.ts` output.
-- Monthly flow: open `/admin/services` (Services tab after Retail) from the last day of the service month, issue, download the PDF into the owner's Payslips folder, tell the CA only if a number is cancelled.
+- Monthly flow: open `/admin/services` (Services tab after Retail) from the last day of the service month, pick the kind, Preview, Issue, Download the PDF into the owner's Payslips folder, tell the CA only if a number is cancelled.
 - Tests: `npm run db:test-service-invoices` and vitest under `lib/service-invoices`, `app/api/admin/services`, `app/admin/services`.
 
 ### MRP display (display-only, ended 2026-10-07)
