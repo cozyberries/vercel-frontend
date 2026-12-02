@@ -38,7 +38,7 @@ export default function ServicesClient() {
       )}
       {data ? (
         <div className="space-y-4">
-          {data.next && <NextInvoiceCard next={data.next} onIssued={refresh} />}
+          {data.next && <NextInvoiceCard key={data.next.month} next={data.next} onIssued={refresh} />}
           {data.items.length === 0 ? (
             <EmptyState title="No invoices yet" />
           ) : (
@@ -78,7 +78,7 @@ export default function ServicesClient() {
   );
 }
 
-function NextInvoiceCard({ next, onIssued }: { next: NextInvoiceable; onIssued: () => void }) {
+function NextInvoiceCard({ next, onIssued }: { next: NextInvoiceable; onIssued: () => Promise<unknown> | void }) {
   const [rupees, setRupees] = useState((next.taxablePaise / 100).toFixed(2));
   const [confirming, setConfirming] = useState(false);
   const paise = rupeesToPaise(rupees);
@@ -87,9 +87,10 @@ function NextInvoiceCard({ next, onIssued }: { next: NextInvoiceable; onIssued: 
   const issue = useMutation({
     mutationFn: () =>
       sendJson(API, { month: next.month, taxablePaise: paise, title: next.title, detail: next.detail }),
+    // Returning the refetch keeps the mutation pending (Issue disabled) until the list shows the new invoice.
     onSuccess: () => {
       setConfirming(false);
-      onIssued();
+      return onIssued();
     },
     onError: () => setConfirming(false),
   });
@@ -110,21 +111,24 @@ function NextInvoiceCard({ next, onIssued }: { next: NextInvoiceable; onIssued: 
         id="service-taxable"
         inputMode="decimal"
         value={rupees}
-        onChange={(e) => setRupees(e.target.value)}
+        onChange={(e) => {
+          setRupees(e.target.value);
+          issue.reset();
+        }}
         className="mt-1 w-full rounded-xl border border-cb-border bg-cb-white px-3 py-2 text-base"
       />
       {tax ? (
-        <dl className="mt-3 space-y-1 text-sm text-cb-fg">
+        <div className="mt-3 space-y-1 text-sm text-cb-fg">
           <p>CGST 9%: {formatPaise(tax.cgstPaise)}</p>
           <p>SGST 9%: {formatPaise(tax.sgstPaise)}</p>
           <p className="font-semibold">Total: {formatPaise(tax.totalPaise)}</p>
-        </dl>
+        </div>
       ) : (
         <p className="mt-2 text-sm text-red-700">Enter an amount in rupees, up to 2 decimals.</p>
       )}
       <Button
         className="mt-4 w-full rounded-full"
-        disabled={!next.open || paise === null}
+        disabled={!next.open || paise === null || issue.isPending}
         onClick={() => setConfirming(true)}
       >
         Issue invoice
@@ -181,6 +185,7 @@ function CancelSheet({
         value={reason}
         onChange={(e) => setReason(e.target.value)}
         rows={3}
+        maxLength={500}
         className="mt-1 w-full rounded-xl border border-cb-border bg-cb-white px-3 py-2 text-base"
       />
       <Button

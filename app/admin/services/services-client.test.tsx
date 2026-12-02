@@ -90,6 +90,28 @@ describe("ServicesClient", () => {
     await waitFor(() => expect(calls).toBeGreaterThanOrEqual(2));
   });
 
+  it("keeps Issue disabled until the refetch lands, then resets the amount for the next month", async () => {
+    let resolveRefetch!: (r: Response) => void;
+    let gets = 0;
+    const jan = next({ month: "2027-01", invoiceNumber: 18, invoiceDate: "2027-01-31", opensOn: "2027-01-31", taxablePaise: 16000000 });
+    vi.stubGlobal("fetch", vi.fn((_u: string, init?: RequestInit) => {
+      if (init?.method === "POST") return Promise.resolve(json({ invoice: invoice16() }, 201));
+      gets += 1;
+      if (gets === 1) return Promise.resolve(json(list({ next: next({ open: true }) })));
+      return new Promise<Response>((r) => { resolveRefetch = r; });
+    }));
+    renderPage();
+    const taxable = await screen.findByLabelText("Taxable amount (₹)");
+    fireEvent.change(taxable, { target: { value: "123456.00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Issue invoice" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm and issue" }));
+    await waitFor(() => expect(gets).toBe(2));
+    expect(screen.getByRole("button", { name: "Issue invoice" })).toBeDisabled();
+    resolveRefetch(json(list({ next: jan })));
+    expect(await screen.findByText("Create invoice for January 2027")).toBeInTheDocument();
+    expect(screen.getByLabelText("Taxable amount (₹)")).toHaveValue("160000.00");
+  });
+
   it("refuses a non-numeric taxable amount", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json(list({ next: next({ open: true }) }))));
     renderPage();
