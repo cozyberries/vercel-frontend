@@ -10,6 +10,7 @@ describe("toB2bInvoice", () => {
   it("carries the shop's GSTIN and the invoice's tax split", () => {
     expect(toB2bInvoice(row(), GSTIN)).toEqual({
       source: "shop",
+      replaces: null,
       docId: "doc-1",
       invoiceNumber: "CBR/26-27/0001",
       invoiceDate: "2026-09-30",

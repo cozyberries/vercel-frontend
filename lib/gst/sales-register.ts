@@ -4,7 +4,7 @@ import { buildInvoice, type InvoiceOrderRow } from "@/lib/invoice/build-invoice"
 import { gstStateName } from "@/lib/invoice/state-codes";
 import { formatPaise } from "./register-format";
 import { monthBounds, registerPeriod } from "./register-month";
-import { toServiceB2bInvoice } from "./service-register";
+import { toReimbursementRow, toServiceB2bInvoice } from "./service-register";
 import type { ServiceInvoice } from "@/lib/service-invoices/types";
 import { toB2bInvoice, type ChallanRow, type RetailRegisterRow } from "./retail-register";
 import { addAmounts, b2csRows, compareInvoiceNumbers, documentRuns, hsnRows, isB2cl, subtractAmounts, sumAmounts } from "./register-summaries";
@@ -134,9 +134,10 @@ export function buildSalesRegister(input: {
   const shops = [...(input.retail?.invoices ?? [])]
     .sort((a, b) => compareInvoiceNumbers(a.number ?? "", b.number ?? ""))
     .map((row) => toB2bInvoice(row, gstin));
-  const services = [...(input.services ?? [])]
-    .sort((a, b) => compareInvoiceNumbers(a.invoiceNumber, b.invoiceNumber))
-    .map(toServiceB2bInvoice);
+  const sortedServices = [...(input.services ?? [])].sort((a, b) => compareInvoiceNumbers(a.invoiceNumber, b.invoiceNumber));
+  const services = sortedServices.filter((s) => s.kind === "tax").map(toServiceB2bInvoice);
+  const reimbursements = sortedServices.filter((s) => s.kind === "reimbursement").map(toReimbursementRow);
+  const reimbursementsValid = reimbursements.filter((r) => r.status === "valid");
   const b2b = [...shops, ...services];
   const shopsValid = shops.filter((inv) => inv.status === "valid");
   const servicesValid = services.filter((inv) => inv.status === "valid");
@@ -159,6 +160,7 @@ export function buildSalesRegister(input: {
     hsn: hsnRows(invoices, cancelledEarlier),
     b2b,
     hsnB2b: hsnRows(b2b, []),
+    reimbursements,
     challans,
     documents: [...documentRuns(invoices), ...documentRuns(shops), ...documentRuns(services)],
     totals: {
@@ -173,6 +175,9 @@ export function buildSalesRegister(input: {
       services: servicesTotals,
       servicesIssued: services.length,
       servicesCancelled: services.length - servicesValid.length,
+      reimbursementsIssued: reimbursements.length,
+      reimbursementsCancelled: reimbursements.length - reimbursementsValid.length,
+      reimbursementsPaise: reimbursementsValid.reduce((sum, r) => sum + r.totalPaise, 0),
       combinedNet: addAmounts(addAmounts(net, b2bTotals), servicesTotals),
       byChannel: channelTotals(valid),
     },

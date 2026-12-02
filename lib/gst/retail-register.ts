@@ -35,5 +35,6 @@ export function toB2bInvoice(row: RetailRegisterRow, gstin: string): B2bInvoice 
       igstPaise: l.igstPaise,
       valuePaise: l.amountPaise,
     })),
+    replaces: null,
   };
 }

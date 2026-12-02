@@ -5,7 +5,7 @@ import { effectiveAmounts, taxOf } from "./register-summaries";
 import type { RegisterInvoice, SalesRegister, TaxAmounts } from "./register-types";
 
 export const XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-export const SHEET_NAMES = ["Summary", "Invoices", "B2B", "B2CS", "B2CL", "HSN summary", "HSN B2B", "Documents issued", "Cancelled earlier"] as const;
+export const SHEET_NAMES = ["Summary", "Invoices", "B2B", "B2CS", "B2CL", "HSN summary", "HSN B2B", "Documents issued", "Cancelled earlier", "Reimbursements (no GST)"] as const;
 export const INVOICE_COLUMNS = [
   "Invoice no.", "Invoice date", "Order no.", "Channel", "Customer name", "Place of supply", "Supply", "Rate %",
   "Taxable value", "CGST", "SGST", "IGST", "Invoice value", "Discount", "Shipping", "Payment method", "Status",
@@ -63,6 +63,11 @@ function summarySheet(r: SalesRegister): SheetData {
     [text("Service invoices cancelled"), count(t.servicesCancelled)],
     ...amountRows(t.services),
     [],
+    head(["Reimbursements (no GST — not in GST totals)", ""]),
+    [text("Reimbursements issued"), count(t.reimbursementsIssued)],
+    [text("Reimbursements cancelled"), count(t.reimbursementsCancelled)],
+    [text("Reimbursements amount"), money(t.reimbursementsPaise)],
+    [],
     head(["Less: earlier months' invoices cancelled this month", ""]),
     ...amountRows(t.cancelledEarlier),
     [],
@@ -115,7 +120,7 @@ function invoicesSheet(r: SalesRegister): SheetData {
 
 function b2bSheet(r: SalesRegister): SheetData {
   return orNone(
-    head(["GSTIN of recipient", "Receiver name", "Invoice no.", "Invoice date", "Invoice value", "Place of supply", "Reverse charge", "Invoice type", "Rate %", "Taxable value", "IGST", "CGST", "SGST", "Cess", "Status"]),
+    head(["GSTIN of recipient", "Receiver name", "Invoice no.", "Invoice date", "Invoice value", "Place of supply", "Reverse charge", "Invoice type", "Rate %", "Taxable value", "IGST", "CGST", "SGST", "Cess", "Status", "Replaces"]),
     r.b2b.map((inv) => {
       const a = inv.status === "valid" ? inv.amounts : { taxablePaise: 0, cgstPaise: 0, sgstPaise: 0, igstPaise: 0, valuePaise: 0 };
       return [
@@ -123,8 +128,21 @@ function b2bSheet(r: SalesRegister): SheetData {
         text(placeOfSupplyLabel(inv.placeOfSupply)), text("N"), text("Regular B2B"), count(inv.ratePercent), money(a.taxablePaise),
         money(a.igstPaise), money(a.cgstPaise), money(a.sgstPaise), money(0),
         text(inv.status === "valid" ? "Valid" : `Cancelled (was ${formatPaise(inv.amounts.valuePaise)})`),
+        text(inv.replaces ?? ""),
       ];
     }),
+  );
+}
+
+function reimbursementsSheet(r: SalesRegister): SheetData {
+  return orNone(
+    head(["Invoice no.", "Invoice date", "GSTIN of recipient", "Receiver name", "Amount", "Status", "Replaces"]),
+    r.reimbursements.map((row) => [
+      text(row.invoiceNumber), date(row.invoiceDate), text(row.buyerGstin), text(row.buyerName),
+      money(row.status === "valid" ? row.totalPaise : 0),
+      text(row.status === "valid" ? "Valid" : `Cancelled (was ${formatPaise(row.totalPaise)})`),
+      text(row.replaces ?? ""),
+    ]),
   );
 }
 
@@ -196,13 +214,14 @@ function cancelledEarlierSheet(r: SalesRegister): SheetData {
 const WIDTHS: Record<(typeof SHEET_NAMES)[number], number[]> = {
   Summary: [48, 24],
   Invoices: [16, 12, 26, 8, 24, 18, 7, 7, 14, 12, 12, 12, 14, 12, 12, 14, 36],
-  B2B: [18, 28, 16, 12, 14, 18, 8, 10, 7, 14, 12, 12, 12, 8, 28],
+  B2B: [18, 28, 16, 12, 14, 18, 8, 10, 7, 14, 12, 12, 12, 8, 28, 12],
   B2CS: [6, 22, 7, 22, 20, 16, 12, 12, 12, 8],
   B2CL: [16, 12, 22, 14, 7, 14, 12, 8],
   "HSN summary": [8, 52, 12, 14, 7, 14, 12, 12, 12, 8, 14],
   "HSN B2B": [8, 52, 12, 14, 7, 14, 12, 12, 12, 8, 14],
   "Documents issued": [28, 16, 16, 12, 10, 10],
   "Cancelled earlier": [16, 12, 12, 22, 7, 14, 12, 12, 12, 14],
+  "Reimbursements (no GST)": [16, 12, 18, 36, 14, 28, 12],
 };
 
 /** The register as a GSTR-1-ready .xlsx, one sheet per section, header row frozen. */
@@ -217,6 +236,7 @@ export async function registerXlsx(register: SalesRegister): Promise<Buffer> {
     "HSN B2B": hsnB2bSheet(register),
     "Documents issued": documentsSheet(register),
     "Cancelled earlier": cancelledEarlierSheet(register),
+    "Reimbursements (no GST)": reimbursementsSheet(register),
   };
   return writeExcelFile(
     SHEET_NAMES.map((sheet) => ({

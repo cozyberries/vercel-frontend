@@ -38,7 +38,7 @@ const valueOf = (rows: Cell[][], label: string): Cell[] => rows.filter((r) => r[
 describe("registerXlsx", () => {
   it("writes nine sheets in order", async () => {
     expect(Object.keys(await workbook(september()))).toEqual([...SHEET_NAMES]);
-    expect(SHEET_NAMES).toEqual(["Summary", "Invoices", "B2B", "B2CS", "B2CL", "HSN summary", "HSN B2B", "Documents issued", "Cancelled earlier"]);
+    expect(SHEET_NAMES).toEqual(["Summary", "Invoices", "B2B", "B2CS", "B2CL", "HSN summary", "HSN B2B", "Documents issued", "Cancelled earlier", "Reimbursements (no GST)"]);
   });
 
   it("lists every invoice with a Total row equal to the Summary and to the sum of its rows", async () => {
@@ -84,6 +84,28 @@ describe("registerXlsx", () => {
     expect(book.B2B[1][8]).toBe(18);
     expect(book["HSN B2B"][1].slice(0, 3)).toEqual(["998314", "Technical services (IT design and development)", "NA"]);
     expect(book["Documents issued"].some((row) => row[1] === "CBS/26-27/0003" && row[2] === "CBS/26-27/0003")).toBe(true);
+  });
+
+  it("adds Replaces to B2B and a Reimbursements sheet outside the GST totals", async () => {
+    const { invoice16, reimbursementFixture } = await import("@/lib/service-invoices/__fixtures__");
+    const cbe = reimbursementFixture({ invoiceNumber: "CBE/26-27/0003", invoiceDate: "2026-11-30", totalPaise: 220100, taxablePaise: 220100, replaces: { number: "R11", date: "2026-11-30" } });
+    const args = { month: "2026-11", orders: [], cancelledEarlier: [], missingNumbers: [], gstin: GSTIN, now: NOW };
+    const book = await workbook(buildSalesRegister({ ...args, services: [invoice16(), cbe] }));
+    const base = await workbook(buildSalesRegister({ ...args, services: [invoice16()] }));
+    expect(book.B2B[0][15]).toBe("Replaces");
+    expect(book.B2B[1][15]).toBe("16");
+    expect(book["Reimbursements (no GST)"][0]).toEqual(["Invoice no.", "Invoice date", "GSTIN of recipient", "Receiver name", "Amount", "Status", "Replaces"]);
+    expect(book["Reimbursements (no GST)"][1]).toEqual(expect.arrayContaining(["CBE/26-27/0003", "29AALCC1242J1ZK", 2201, "Valid", "R11"]));
+    expect(book.Summary.map((row) => row[0])).toContain("Reimbursements (no GST — not in GST totals)");
+    expect(valueOf(book.Summary, "Reimbursements issued")).toEqual([1]);
+    expect(valueOf(book.Summary, "Reimbursements amount")).toEqual([2201]);
+    expect(book["Documents issued"]).toEqual(base["Documents issued"]);
+    expect(book["HSN B2B"]).toEqual(base["HSN B2B"]);
+  });
+
+  it("writes an empty Reimbursements sheet when there are none", async () => {
+    const book = await workbook(september());
+    expect(book["Reimbursements (no GST)"][1][0]).toBe("None this month");
   });
 
   it("zeroes a cancelled row and notes the cancellation", async () => {

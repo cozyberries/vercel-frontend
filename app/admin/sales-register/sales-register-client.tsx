@@ -99,7 +99,7 @@ export default function SalesRegisterClient() {
 
 function RegisterBody({ register: r }: { register: SalesRegister }) {
   const t = r.totals;
-  const empty = r.invoices.length === 0 && r.cancelledEarlier.length === 0 && r.b2b.length === 0 && r.challans.length === 0;
+  const empty = r.invoices.length === 0 && r.cancelledEarlier.length === 0 && r.b2b.length === 0 && r.reimbursements.length === 0 && r.challans.length === 0;
   return (
     <div className="grid grid-cols-1 gap-3">
       {r.warnings.length > 0 && <Warnings warnings={r.warnings} />}
@@ -174,6 +174,7 @@ function RegisterBody({ register: r }: { register: SalesRegister }) {
               columns={[
                 { key: "number", label: "Invoice" },
                 { key: "shop", label: "Buyer GSTIN" },
+                { key: "replaces", label: "Replaces" },
                 { key: "taxable", label: "Taxable", numeric: true },
                 { key: "tax", label: "Tax", numeric: true },
                 { key: "value", label: "Value", numeric: true },
@@ -183,11 +184,29 @@ function RegisterBody({ register: r }: { register: SalesRegister }) {
                 return {
                   number: inv.status === "valid" ? inv.invoiceNumber : `${inv.invoiceNumber} (cancelled)`,
                   shop: inv.buyerGstin,
+                  replaces: inv.replaces ?? "",
                   taxable: formatPaise(a.taxablePaise),
                   tax: formatPaise(taxOf(a)),
                   value: formatPaise(a.valuePaise),
                 };
               })}
+            />
+          )}
+          {r.reimbursements.length > 0 && (
+            <RegisterTable
+              title="Reimbursements (no GST)"
+              columns={[
+                { key: "number", label: "Invoice" },
+                { key: "buyer", label: "Buyer GSTIN" },
+                { key: "replaces", label: "Replaces" },
+                { key: "value", label: "Amount", numeric: true },
+              ]}
+              rows={r.reimbursements.map((row) => ({
+                number: row.status === "valid" ? row.invoiceNumber : `${row.invoiceNumber} (cancelled)`,
+                buyer: row.buyerGstin,
+                replaces: row.replaces ?? "",
+                value: formatPaise(row.status === "valid" ? row.totalPaise : 0),
+              }))}
             />
           )}
           <RegisterTable

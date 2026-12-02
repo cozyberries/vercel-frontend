@@ -57,6 +57,21 @@ export interface B2bInvoice {
   /** The invoice's own amounts, never zeroed. */
   amounts: TaxAmounts;
   lines: RegisterLine[];
+  /** The old number this invoice replaces (service rows only); null for shops and new invoices. */
+  replaces: string | null;
+}
+
+/** A Cellstrat reimbursement invoice (CBE): a pure cost recovery, kept out of every GST figure. */
+export interface ReimbursementRow {
+  docId: string;
+  invoiceNumber: string;
+  /** YYYY-MM-DD, an IST calendar day. */
+  invoiceDate: string;
+  buyerName: string;
+  buyerGstin: string;
+  totalPaise: number;
+  status: "valid" | "cancelled";
+  replaces: string | null;
 }
 
 /** GSTR-1 table 7. placeOfSupply is the "29-Karnataka" label. */
@@ -108,6 +123,10 @@ export interface RegisterTotals {
   services: TaxAmounts;
   servicesIssued: number;
   servicesCancelled: number;
+  reimbursementsIssued: number;
+  reimbursementsCancelled: number;
+  /** Valid reimbursements only; never part of combinedNet. */
+  reimbursementsPaise: number;
   /** net + b2b + services: the GSTR-3B 3.1(a) figures. */
   combinedNet: TaxAmounts;
   byChannel: Record<Channel, ChannelTotal>;
@@ -128,6 +147,8 @@ export interface SalesRegister {
   b2b: B2bInvoice[];
   /** GSTR-1 table 12 (B2B), shops and services. */
   hsnB2b: HsnRow[];
+  /** Reimbursement invoices (no GST); not in B2B, HSN, documents or totals. */
+  reimbursements: ReimbursementRow[];
   /** GSTR-1 table 13: delivery challan runs. */
   challans: DocumentRun[];
   documents: DocumentRun[];

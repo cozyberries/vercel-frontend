@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildInvoice } from "@/lib/invoice/build-invoice";
 import { GSTIN, NOW, orderRow } from "./__fixtures__/register";
-import { invoice16 } from "@/lib/service-invoices/__fixtures__";
+import { invoice16, reimbursementFixture } from "@/lib/service-invoices/__fixtures__";
 import { buildSalesRegister, type RegisterOrderRow } from "./sales-register";
 
 const build = (orders: RegisterOrderRow[], extra: Partial<Parameters<typeof buildSalesRegister>[0]> = {}) =>
@@ -170,6 +170,39 @@ describe("buildSalesRegister", () => {
       expect(r.totals.combinedNet.valuePaise).toBe(0);
       expect(r.hsnB2b).toEqual([]);
       expect(r.documents).toContainEqual({ from: "CBS/26-27/0003", to: "CBS/26-27/0003", total: 1, cancelled: 1 });
+    });
+
+    it("keeps reimbursements out of every GST figure and lists them apart", () => {
+      const cbe = reimbursementFixture({
+        invoiceNumber: "CBE/26-27/0003", serviceMonth: "2026-11", invoiceDate: "2026-11-30", periodFrom: "2026-11-01", periodTo: "2026-11-30",
+        taxablePaise: 220100, totalPaise: 220100, replaces: { number: "R11", date: "2026-11-30" },
+      });
+      const without = nov({ services: [invoice16()] });
+      const r = nov({ services: [invoice16(), cbe] });
+      expect(r.b2b).toHaveLength(1);
+      expect(r.b2b[0]).toMatchObject({ invoiceNumber: "CBS/26-27/0003", replaces: "16" });
+      expect(r.documents).toEqual(without.documents);
+      expect(r.documents.some((d) => d.from.startsWith("CBE"))).toBe(false);
+      expect(r.hsnB2b).toEqual(without.hsnB2b);
+      expect(r.totals.services.valuePaise).toBe(17700000);
+      expect(r.totals.combinedNet).toEqual(without.totals.combinedNet);
+      expect(r.totals.servicesIssued).toBe(1);
+      expect(r.reimbursements).toEqual([
+        { docId: cbe.id, invoiceNumber: "CBE/26-27/0003", invoiceDate: "2026-11-30", buyerName: "CELLSTRAT INFORMATION SYSTEMS PVT LTD", buyerGstin: "29AALCC1242J1ZK", totalPaise: 220100, status: "valid", replaces: "R11" },
+      ]);
+      expect(r.totals).toMatchObject({ reimbursementsIssued: 1, reimbursementsCancelled: 0, reimbursementsPaise: 220100 });
+    });
+
+    it("counts a cancelled reimbursement as listed but not in the amount", () => {
+      const r = nov({ services: [reimbursementFixture({ status: "cancelled", invoiceDate: "2026-11-30" })] });
+      expect(r.reimbursements[0].status).toBe("cancelled");
+      expect(r.totals).toMatchObject({ reimbursementsIssued: 1, reimbursementsCancelled: 1, reimbursementsPaise: 0 });
+      expect(r.totals.combinedNet.valuePaise).toBe(0);
+    });
+
+    it("has no reimbursements when there are none", () => {
+      expect(nov({}).reimbursements).toEqual([]);
+      expect(nov({}).totals.reimbursementsPaise).toBe(0);
     });
 
     it("is identical to before when there are no services", () => {

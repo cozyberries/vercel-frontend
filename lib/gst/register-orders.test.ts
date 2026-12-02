@@ -132,7 +132,7 @@ describe("register reads", () => {
 
   it("reads the month's service invoices and passes them to the register", async () => {
     const row = {
-      id: "s16", invoice_number: 16, service_month: "2026-11", invoice_date: "2026-11-30", period_from: "2026-11-01", period_to: "2026-11-30",
+      id: "s16", kind: "tax", invoice_number: "CBS/26-27/0003", replaces_number: "16", replaces_date: "2026-11-30", service_invoice_items: [], service_month: "2026-11", invoice_date: "2026-11-30", period_from: "2026-11-01", period_to: "2026-11-30",
       title: "T", detail: "D", sac: "998314", rate_percent: 18, taxable_paise: 15000000, cgst_paise: 1350000, sgst_paise: 1350000,
       igst_paise: 0, total_paise: 17700000, buyer_legal_name: "CELLSTRAT INFORMATION SYSTEMS PVT LTD", buyer_gstin: "29AALCC1242J1ZK",
       buyer_address: [], buyer_state_code: "29", buyer_state_name: "Karnataka", buyer_attention: [], status: "issued",
@@ -144,7 +144,8 @@ describe("register reads", () => {
     ]);
     const r = await loadSalesRegister(admin, { month: "2026-11", gstin: GSTIN, now: NOW });
     expect(queries.some((q) => q[0][1][0] === "service_invoices")).toBe(true);
-    expect(r.b2b.map((i) => [i.source, i.invoiceNumber])).toEqual([["service", "16"]]);
+    expect(r.b2b.map((i) => [i.source, i.invoiceNumber])).toEqual([["service", "CBS/26-27/0003"]]);
+    expect(r.b2b[0].replaces).toBe("16");
     expect(r.totals.services.valuePaise).toBe(17700000);
   });
 
