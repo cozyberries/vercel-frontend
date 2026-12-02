@@ -40,14 +40,16 @@ export interface RegisterInvoice {
   lines: RegisterLine[];
 }
 
-/** A shop (B2B) invoice: GSTR-1 table 4A. Cancellation is as at now (allowed only before GSTR-1 is due). */
+/** A B2B invoice (shop or service): GSTR-1 table 4A. Cancellation is as at now (allowed only before GSTR-1 is due). */
 export interface B2bInvoice {
   docId: string;
   invoiceNumber: string;
   /** YYYY-MM-DD, an IST calendar day. */
   invoiceDate: string;
-  retailerName: string;
-  retailerGstin: string;
+  buyerName: string;
+  buyerGstin: string;
+  /** A consignment shop invoice or a Cellstrat service invoice. */
+  source: "shop" | "service";
   placeOfSupply: { code: string; name: string };
   mode: TaxMode;
   ratePercent: number;
@@ -102,7 +104,11 @@ export interface RegisterTotals {
   b2b: TaxAmounts;
   b2bIssued: number;
   b2bCancelled: number;
-  /** net + b2b: the GSTR-3B 3.1(a) figures. */
+  /** Valid Cellstrat service invoices dated in the month. */
+  services: TaxAmounts;
+  servicesIssued: number;
+  servicesCancelled: number;
+  /** net + b2b + services: the GSTR-3B 3.1(a) figures. */
   combinedNet: TaxAmounts;
   byChannel: Record<Channel, ChannelTotal>;
 }
@@ -120,7 +126,7 @@ export interface SalesRegister {
   b2cl: RegisterInvoice[];
   hsn: HsnRow[];
   b2b: B2bInvoice[];
-  /** GSTR-1 table 12 (B2B). */
+  /** GSTR-1 table 12 (B2B), shops and services. */
   hsnB2b: HsnRow[];
   /** GSTR-1 table 13: delivery challan runs. */
   challans: DocumentRun[];

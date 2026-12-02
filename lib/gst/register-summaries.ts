@@ -1,4 +1,4 @@
-import { B2CL_LIMIT_PAISE, HSN_BABY_GARMENTS, HSN_DESCRIPTION, UQC_PIECES } from "@/lib/config/business";
+import { B2CL_LIMIT_PAISE, HSN_BABY_GARMENTS, HSN_DESCRIPTION, SERVICE_SAC, SERVICE_SAC_DESCRIPTION, UQC_PIECES } from "@/lib/config/business";
 import { placeOfSupplyLabel } from "./register-format";
 import type { B2csRow, DocumentRun, HsnRow, RegisterInvoice, TaxAmounts } from "./register-types";
 
@@ -42,11 +42,11 @@ export function isB2cl(inv: RegisterInvoice): boolean {
   return inv.mode === "inter" && inv.amounts.valuePaise > B2CL_LIMIT_PAISE;
 }
 
-const INVOICE_NUMBER = /^(.*\/)(\d+)$/;
+const INVOICE_NUMBER = /^(?:(.*\/))?(\d+)$/;
 
 export function parseInvoiceNumber(n: string): { prefix: string; seq: number } | null {
   const match = INVOICE_NUMBER.exec(n);
-  return match ? { prefix: match[1], seq: Number(match[2]) } : null;
+  return match ? { prefix: match[1] ?? "", seq: Number(match[2]) } : null;
 }
 
 /** CB/26-27/9999 before CB/26-27/10000; numbers of another shape sort after, as text. */
@@ -96,6 +96,11 @@ export function b2csRows(invoices: RegisterInvoice[], cancelledEarlier: Register
     }));
 }
 
+const HSN_INFO: Record<string, { description: string; uqc: string }> = {
+  [HSN_BABY_GARMENTS]: { description: HSN_DESCRIPTION, uqc: UQC_PIECES },
+  [SERVICE_SAC]: { description: SERVICE_SAC_DESCRIPTION, uqc: "NA" },
+};
+
 /**
  * GSTR-1 table 12 (B2C), one row per HSN and rate over every valid invoice's
  * lines (B2CS and B2CL), less earlier months' cancellations. Shipping lines
@@ -121,8 +126,8 @@ export function hsnRows(
     .sort((a, b) => a.hsn.localeCompare(b.hsn) || a.ratePercent - b.ratePercent)
     .map((row) => ({
       hsn: row.hsn,
-      description: row.hsn === HSN_BABY_GARMENTS ? HSN_DESCRIPTION : "",
-      uqc: UQC_PIECES,
+      description: (HSN_INFO[row.hsn] ?? { description: "", uqc: UQC_PIECES }).description,
+      uqc: (HSN_INFO[row.hsn] ?? { description: "", uqc: UQC_PIECES }).uqc,
       ratePercent: row.ratePercent,
       quantity: row.quantity,
       net: row.net,

@@ -117,7 +117,7 @@ function RegisterBody({ register: r }: { register: SalesRegister }) {
                   : "net for the month"
               }
             />
-            <StatTile label="Net invoices" value={String(t.issued - t.cancelled + t.b2bIssued - t.b2bCancelled)} hint={`${t.issued + t.b2bIssued} issued · ${t.cancelled + t.b2bCancelled} cancelled`} />
+            <StatTile label="Net invoices" value={String(t.issued - t.cancelled + t.b2bIssued - t.b2bCancelled + t.servicesIssued - t.servicesCancelled)} hint={`${t.issued + t.b2bIssued + t.servicesIssued} issued · ${t.cancelled + t.b2bCancelled + t.servicesCancelled} cancelled`} />
             <StatTile label="Taxable value" value={formatPaise(t.combinedNet.taxablePaise)} />
             <StatTile
               label="Total tax"
@@ -170,10 +170,10 @@ function RegisterBody({ register: r }: { register: SalesRegister }) {
           )}
           {r.b2b.length > 0 && (
             <RegisterTable
-              title="Shops (B2B)"
+              title="B2B (shops and services)"
               columns={[
                 { key: "number", label: "Invoice" },
-                { key: "shop", label: "Shop GSTIN" },
+                { key: "shop", label: "Buyer GSTIN" },
                 { key: "taxable", label: "Taxable", numeric: true },
                 { key: "tax", label: "Tax", numeric: true },
                 { key: "value", label: "Value", numeric: true },
@@ -182,7 +182,7 @@ function RegisterBody({ register: r }: { register: SalesRegister }) {
                 const a = inv.status === "valid" ? inv.amounts : { taxablePaise: 0, cgstPaise: 0, sgstPaise: 0, igstPaise: 0, valuePaise: 0 };
                 return {
                   number: inv.status === "valid" ? inv.invoiceNumber : `${inv.invoiceNumber} (cancelled)`,
-                  shop: inv.retailerGstin,
+                  shop: inv.buyerGstin,
                   taxable: formatPaise(a.taxablePaise),
                   tax: formatPaise(taxOf(a)),
                   value: formatPaise(a.valuePaise),

@@ -9,11 +9,12 @@ const row = (o: Partial<RetailRegisterRow> = {}): RetailRegisterRow => ({ ...doc
 describe("toB2bInvoice", () => {
   it("carries the shop's GSTIN and the invoice's tax split", () => {
     expect(toB2bInvoice(row(), GSTIN)).toEqual({
+      source: "shop",
       docId: "doc-1",
       invoiceNumber: "CBR/26-27/0001",
       invoiceDate: "2026-09-30",
-      retailerName: "Kids Corner LLP",
-      retailerGstin: "29AAGFC4321M1ZB",
+      buyerName: "Kids Corner LLP",
+      buyerGstin: "29AAGFC4321M1ZB",
       placeOfSupply: { code: "29", name: "Karnataka" },
       mode: "intra",
       ratePercent: 5,
@@ -25,7 +26,7 @@ describe("toB2bInvoice", () => {
 
   it("keeps the shop's details from issue when the shop was edited since", () => {
     const issued = row({ buyer_legal_name: "Kids Corner LLP", buyer_trade_name: "Kids Corner", buyer_gstin: "29AAGFC4321M1ZB", buyer_address: "12 MG Road", buyer_state_code: "29", retailers: retailer({ legal_name: "Kids Corner TN", gstin: TN_GSTIN, state_code: "33" }) });
-    expect(toB2bInvoice(issued, GSTIN)).toMatchObject({ retailerName: "Kids Corner LLP", retailerGstin: "29AAGFC4321M1ZB", placeOfSupply: { code: "29", name: "Karnataka" }, mode: "intra" });
+    expect(toB2bInvoice(issued, GSTIN)).toMatchObject({ buyerName: "Kids Corner LLP", buyerGstin: "29AAGFC4321M1ZB", placeOfSupply: { code: "29", name: "Karnataka" }, mode: "intra" });
   });
 });
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildInvoice } from "@/lib/invoice/build-invoice";
 import { GSTIN, NOW, orderRow } from "./__fixtures__/register";
+import { invoice16 } from "@/lib/service-invoices/__fixtures__";
 import { buildSalesRegister, type RegisterOrderRow } from "./sales-register";
 
 const build = (orders: RegisterOrderRow[], extra: Partial<Parameters<typeof buildSalesRegister>[0]> = {}) =>
@@ -134,5 +135,49 @@ describe("buildSalesRegister", () => {
     const r = build([orderRow()]);
     expect(r.invoices[0]).toMatchObject({ customerName: "Asha Rao", paymentMethod: "Cash", orderNumber: "ORD-1" });
     expect(JSON.stringify(r)).not.toMatch(/phone|email/i);
+  });
+
+  describe("service invoices", () => {
+    const shop = async () => {
+      const { retailer, doc } = await import("@/lib/retail/__fixtures__/retail");
+      return [{ ...doc({ period: "2026-11", doc_date: "2026-11-30" }), retailers: retailer() }];
+    };
+    const nov = (extra: Partial<Parameters<typeof buildSalesRegister>[0]>) =>
+      buildSalesRegister({ month: "2026-11", orders: [], cancelledEarlier: [], missingNumbers: [], gstin: GSTIN, now: NOW, ...extra });
+
+    it("lists services after shops, adds them to combinedNet and leaves shop figures alone", async () => {
+      const retail = { invoices: await shop(), challans: [] };
+      const without = nov({ retail });
+      const r = nov({ retail, services: [invoice16()] });
+      expect(r.b2b.map((i) => i.source)).toEqual(["shop", "service"]);
+      expect(r.totals.b2b).toEqual(without.totals.b2b);
+      expect(r.totals.net).toEqual(without.totals.net);
+      expect(r.totals.services.valuePaise).toBe(17700000);
+      expect(r.totals.servicesIssued).toBe(1);
+      expect(r.totals.servicesCancelled).toBe(0);
+      expect(r.totals.combinedNet.valuePaise).toBe(r.totals.net.valuePaise + r.totals.b2b.valuePaise + 17700000);
+      expect(r.documents).toContainEqual({ from: "16", to: "16", total: 1, cancelled: 0 });
+      expect(r.hsnB2b.find((h) => h.hsn === "998314")).toMatchObject({ ratePercent: 18, net: { valuePaise: 17700000 } });
+    });
+
+    it("lists a cancelled service invoice but counts it as zero", () => {
+      const r = nov({ services: [invoice16({ status: "cancelled" })] });
+      expect(r.b2b).toHaveLength(1);
+      expect(r.b2b[0].status).toBe("cancelled");
+      expect(r.totals.servicesCancelled).toBe(1);
+      expect(r.totals.servicesIssued).toBe(1);
+      expect(r.totals.services.valuePaise).toBe(0);
+      expect(r.totals.combinedNet.valuePaise).toBe(0);
+      expect(r.hsnB2b).toEqual([]);
+      expect(r.documents).toContainEqual({ from: "16", to: "16", total: 1, cancelled: 1 });
+    });
+
+    it("is identical to before when there are no services", () => {
+      const a = nov({});
+      const b = nov({ services: [] });
+      expect(b).toEqual(a);
+      expect(a.totals.services.valuePaise).toBe(0);
+      expect(a.totals.servicesIssued).toBe(0);
+    });
   });
 });

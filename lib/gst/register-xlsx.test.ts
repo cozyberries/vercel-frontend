@@ -53,7 +53,7 @@ describe("registerXlsx", () => {
       const sum = rows.slice(1, 4).reduce((s, r) => s + Number(r[col]), 0);
       expect(sum).toBeCloseTo(Number(total[col]), 2);
     }
-    expect(valueOf(book.Summary, "Invoice value")).toEqual([2190, 0, 0, 2190]);
+    expect(valueOf(book.Summary, "Invoice value")).toEqual([2190, 0, 0, 0, 2190]);
   });
 
   it("writes shop invoices to the B2B sheet and challans to Documents issued", async () => {
@@ -68,7 +68,22 @@ describe("registerXlsx", () => {
     expect(book.B2B[1][4]).toBe(750);
     expect(book.B2B[1][7]).toBe("Regular B2B");
     expect(book["Documents issued"].map((row) => row[0])).toContain("Delivery challan in cases other than by way of supply");
-    expect(valueOf(book.Summary, "Invoice value")).toEqual([1050, 750, 0, 1800]);
+    expect(valueOf(book.Summary, "Invoice value")).toEqual([1050, 750, 0, 0, 1800]);
+  });
+
+  it("writes service invoices to Summary, B2B and HSN B2B", async () => {
+    const { invoice16 } = await import("@/lib/service-invoices/__fixtures__");
+    const r = buildSalesRegister({
+      month: "2026-11", orders: [], cancelledEarlier: [], missingNumbers: [], gstin: GSTIN, now: NOW, services: [invoice16()],
+    });
+    const book = await workbook(r);
+    expect(valueOf(book.Summary, "Service invoices issued")).toEqual([1]);
+    expect(valueOf(book.Summary, "Service invoices cancelled")).toEqual([0]);
+    expect(book.Summary.map((row) => row[0])).toContain("Service invoices (B2B)");
+    expect(book.B2B[1].slice(0, 3)).toEqual(["29AALCC1242J1ZK", "CELLSTRAT INFORMATION SYSTEMS PVT LTD", "16"]);
+    expect(book.B2B[1][8]).toBe(18);
+    expect(book["HSN B2B"][1].slice(0, 3)).toEqual(["998314", "Technical services (IT design and development)", "NA"]);
+    expect(book["Documents issued"].some((row) => row[1] === "16" && row[2] === "16")).toBe(true);
   });
 
   it("zeroes a cancelled row and notes the cancellation", async () => {

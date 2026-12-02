@@ -4,6 +4,8 @@ import { buildInvoice, type InvoiceOrderRow } from "@/lib/invoice/build-invoice"
 import { gstStateName } from "@/lib/invoice/state-codes";
 import { formatPaise } from "./register-format";
 import { monthBounds, registerPeriod } from "./register-month";
+import { toServiceB2bInvoice } from "./service-register";
+import type { ServiceInvoice } from "@/lib/service-invoices/types";
 import { toB2bInvoice, type ChallanRow, type RetailRegisterRow } from "./retail-register";
 import { addAmounts, b2csRows, compareInvoiceNumbers, documentRuns, hsnRows, isB2cl, subtractAmounts, sumAmounts } from "./register-summaries";
 import type { Channel, ChannelTotal, RegisterInvoice, RegisterLine, SalesRegister } from "./register-types";
@@ -103,6 +105,7 @@ export function buildSalesRegister(input: {
   gstin: string;
   now: Date;
   retail?: { invoices: RetailRegisterRow[]; challans: ChallanRow[] };
+  services?: ServiceInvoice[];
 }): SalesRegister {
   const { month, gstin, now } = input;
   const { end } = monthBounds(month);
@@ -128,11 +131,17 @@ export function buildSalesRegister(input: {
   const monthTotals = sumAmounts(valid.map((inv) => inv.amounts));
   const earlierTotals = sumAmounts(cancelledEarlier.map((inv) => inv.amounts));
   const stateCode = gstin.slice(0, 2);
-  const b2b = [...(input.retail?.invoices ?? [])]
+  const shops = [...(input.retail?.invoices ?? [])]
     .sort((a, b) => compareInvoiceNumbers(a.number ?? "", b.number ?? ""))
     .map((row) => toB2bInvoice(row, gstin));
-  const b2bValid = b2b.filter((inv) => inv.status === "valid");
-  const b2bTotals = sumAmounts(b2bValid.map((inv) => inv.amounts));
+  const services = [...(input.services ?? [])]
+    .sort((a, b) => a.invoiceNumber - b.invoiceNumber)
+    .map(toServiceB2bInvoice);
+  const b2b = [...shops, ...services];
+  const shopsValid = shops.filter((inv) => inv.status === "valid");
+  const servicesValid = services.filter((inv) => inv.status === "valid");
+  const b2bTotals = sumAmounts(shopsValid.map((inv) => inv.amounts));
+  const servicesTotals = sumAmounts(servicesValid.map((inv) => inv.amounts));
   const net = subtractAmounts(monthTotals, earlierTotals);
   const challans = documentRuns(
     (input.retail?.challans ?? []).map((c) => ({ invoiceNumber: c.number, status: c.status === "issued" ? ("valid" as const) : ("cancelled" as const) })),
@@ -151,7 +160,7 @@ export function buildSalesRegister(input: {
     b2b,
     hsnB2b: hsnRows(b2b, []),
     challans,
-    documents: [...documentRuns(invoices), ...documentRuns(b2b)],
+    documents: [...documentRuns(invoices), ...documentRuns(shops), ...documentRuns(services)],
     totals: {
       issued: invoices.length,
       cancelled: invoices.length - valid.length,
@@ -159,9 +168,12 @@ export function buildSalesRegister(input: {
       cancelledEarlier: earlierTotals,
       net,
       b2b: b2bTotals,
-      b2bIssued: b2b.length,
-      b2bCancelled: b2b.length - b2bValid.length,
-      combinedNet: addAmounts(net, b2bTotals),
+      b2bIssued: shops.length,
+      b2bCancelled: shops.length - shopsValid.length,
+      services: servicesTotals,
+      servicesIssued: services.length,
+      servicesCancelled: services.length - servicesValid.length,
+      combinedNet: addAmounts(addAmounts(net, b2bTotals), servicesTotals),
       byChannel: channelTotals(valid),
     },
     warnings,

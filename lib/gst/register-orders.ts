@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { PAID_ORDER_STATUSES } from "@/lib/admin/sales-metrics";
 import { DOC_COLUMNS } from "@/lib/retail/queries";
+import { fetchMonthServiceInvoices } from "@/lib/service-invoices/queries";
 import { monthBounds, monthKey } from "./register-month";
 import type { ChallanRow, RetailRegisterRow } from "./retail-register";
 import { buildSalesRegister, type MissingNumberRow, type RegisterOrderRow } from "./sales-register";
@@ -130,12 +131,13 @@ export async function loadSalesRegister(
   { month, gstin, now }: { month: string; gstin: string; now: Date },
 ): Promise<SalesRegister> {
   const { start, end } = monthBounds(month);
-  const [orders, cancelledEarlier, missingNumbers, invoices, challans] = await Promise.all([
+  const [orders, cancelledEarlier, missingNumbers, invoices, challans, services] = await Promise.all([
     fetchMonthInvoices(admin, start, end),
     fetchCancelledEarlier(admin, start, end),
     fetchMissingNumbers(admin, start, end),
     fetchMonthRetailInvoices(admin, month),
     fetchMonthChallans(admin, month),
+    fetchMonthServiceInvoices(admin, month),
   ]);
-  return buildSalesRegister({ month, orders, cancelledEarlier, missingNumbers, gstin, now, retail: { invoices, challans } });
+  return buildSalesRegister({ month, orders, cancelledEarlier, missingNumbers, gstin, now, retail: { invoices, challans }, services });
 }

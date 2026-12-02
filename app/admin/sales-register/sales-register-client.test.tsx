@@ -187,12 +187,27 @@ describe("SalesRegisterClient", () => {
     });
     stubRegister(() => json({ register }));
     renderPage();
-    const shops = await screen.findByRole("region", { name: "Shops (B2B)" });
+    const shops = await screen.findByRole("region", { name: "B2B (shops and services)" });
     expect(shops).toHaveTextContent("CBR/26-27/0001");
     expect(shops).toHaveTextContent("29AAGFC4321M1ZB");
     expect(tile("Invoice value")).toHaveTextContent("₹1,800.00");
     expect(within(tile("Net invoices")).getByText("2")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Challan numbers used" })).toHaveTextContent("CBC/26-27/0001");
+  });
+
+  it("lists service invoices in the B2B table and counts them in Net invoices", async () => {
+    const { invoice16 } = await import("@/lib/service-invoices/__fixtures__");
+    const register = buildSalesRegister({
+      month: "2026-11", orders: [], cancelledEarlier: [], missingNumbers: [], gstin: GSTIN, now: NOW, services: [invoice16()],
+    });
+    stubRegister(() => json({ register }));
+    renderPage();
+    const b2b = await screen.findByRole("region", { name: "B2B (shops and services)" });
+    expect(b2b).toHaveTextContent("Buyer GSTIN");
+    expect(b2b).toHaveTextContent("29AALCC1242J1ZK");
+    expect(b2b).toHaveTextContent("16");
+    expect(tile("Invoice value")).toHaveTextContent("₹1,77,000.00");
+    expect(within(tile("Net invoices")).getByText("1")).toBeInTheDocument();
   });
 
   it("shows the challan numbers of a month with only challans", async () => {

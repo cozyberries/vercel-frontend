@@ -58,6 +58,11 @@ function summarySheet(r: SalesRegister): SheetData {
     [text("Shop invoices cancelled"), count(t.b2bCancelled)],
     ...amountRows(t.b2b),
     [],
+    head(["Service invoices (B2B)", ""]),
+    [text("Service invoices issued"), count(t.servicesIssued)],
+    [text("Service invoices cancelled"), count(t.servicesCancelled)],
+    ...amountRows(t.services),
+    [],
     head(["Less: earlier months' invoices cancelled this month", ""]),
     ...amountRows(t.cancelledEarlier),
     [],
@@ -114,7 +119,7 @@ function b2bSheet(r: SalesRegister): SheetData {
     r.b2b.map((inv) => {
       const a = inv.status === "valid" ? inv.amounts : { taxablePaise: 0, cgstPaise: 0, sgstPaise: 0, igstPaise: 0, valuePaise: 0 };
       return [
-        text(inv.retailerGstin), text(inv.retailerName), text(inv.invoiceNumber), date(inv.invoiceDate), money(a.valuePaise),
+        text(inv.buyerGstin), text(inv.buyerName), text(inv.invoiceNumber), date(inv.invoiceDate), money(a.valuePaise),
         text(placeOfSupplyLabel(inv.placeOfSupply)), text("N"), text("Regular B2B"), count(inv.ratePercent), money(a.taxablePaise),
         money(a.igstPaise), money(a.cgstPaise), money(a.sgstPaise), money(0),
         text(inv.status === "valid" ? "Valid" : `Cancelled (was ${formatPaise(inv.amounts.valuePaise)})`),

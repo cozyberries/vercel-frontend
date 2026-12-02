@@ -3,6 +3,7 @@ import { HSN_DESCRIPTION } from "@/lib/config/business";
 import { amountsFor, registerInvoice as inv } from "./__fixtures__/register";
 import {
   b2csRows,
+  parseInvoiceNumber,
   compareInvoiceNumbers,
   documentRuns,
   effectiveAmounts,
@@ -127,5 +128,28 @@ describe("invoice numbers", () => {
       { from: "CB/25-26/0099", to: "CB/25-26/0099", total: 1, cancelled: 0 },
       { from: "CB/26-27/0001", to: "CB/26-27/0001", total: 1, cancelled: 0 },
     ]);
+  });
+});
+
+describe("service invoice numbers and SAC", () => {
+  it("parses a plain number as an empty-prefix series", () => {
+    expect(parseInvoiceNumber("16")).toEqual({ prefix: "", seq: 16 });
+    expect(parseInvoiceNumber("CB/26-27/0001")).toEqual({ prefix: "CB/26-27/", seq: 1 });
+    expect(compareInvoiceNumbers("9", "10")).toBeLessThan(0);
+  });
+
+  it("runs consecutive plain numbers together and splits a gap", () => {
+    const d = (n: string, status: "valid" | "cancelled" = "valid") => ({ invoiceNumber: n, status });
+    expect(documentRuns([d("14"), d("15"), d("16", "cancelled")])).toEqual([{ from: "14", to: "16", total: 3, cancelled: 1 }]);
+    expect(documentRuns([d("14"), d("16")])).toHaveLength(2);
+    expect(documentRuns([d("CB/26-27/0001"), d("CB/26-27/0002")])).toEqual([{ from: "CB/26-27/0001", to: "CB/26-27/0002", total: 2, cancelled: 0 }]);
+  });
+
+  it("describes SAC 998314 with UQC NA and leaves garments unchanged", () => {
+    const line = (hsn: string) => ({ taxablePaise: 100, cgstPaise: 9, sgstPaise: 9, igstPaise: 0, valuePaise: 118, hsn, quantity: hsn === "998314" ? 0 : 1 });
+    const rows = hsnRows([{ status: "valid", ratePercent: 18, lines: [line("998314")] }, { status: "valid", ratePercent: 5, lines: [line("6111")] }], []);
+    const sac = rows.find((r) => r.hsn === "998314")!;
+    expect(sac).toMatchObject({ description: "Technical services (IT design and development)", uqc: "NA" });
+    expect(rows.find((r) => r.hsn === "6111")).toMatchObject({ description: HSN_DESCRIPTION, uqc: "PCS-PIECES" });
   });
 });
