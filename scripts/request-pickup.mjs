@@ -88,7 +88,7 @@ try {
   process.exit(1);
 }
 
-const outcome = interpretPickupResponse(status, text);
+const outcome = interpretPickupResponse(status, text, payload);
 if (!outcome.ok) {
   if (outcome.alreadyOpen) {
     console.log(`✓ A pickup is already open at ${payload.pickup_location} for ${payload.pickup_date}; the parcel goes with it (${outcome.message})`);

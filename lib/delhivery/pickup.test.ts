@@ -51,6 +51,17 @@ describe("interpretPickupResponse", () => {
     ).toEqual({ ok: true, pickupId: 118775, time: "14:00:00", date: "2026-11-06", location: "Cozyberries" });
   });
 
+  it("falls back to the requested date and slot when Delhivery's reply omits them (it did on 2026-11-06)", () => {
+    const requested = { pickup_time: "14:00:00", pickup_date: "2026-11-06", pickup_location: "Cozyberries", expected_package_count: 1 };
+    expect(interpretPickupResponse(200, { pickup_id: 334830219 }, requested)).toEqual({
+      ok: true,
+      pickupId: 334830219,
+      time: "14:00:00",
+      date: "2026-11-06",
+      location: "Cozyberries",
+    });
+  });
+
   it("treats a 'request already exists' refusal as an open pickup", () => {
     const r = interpretPickupResponse(400, { pr_exist: "A pickup request already exists for this date" });
     expect(r).toEqual({ ok: false, alreadyOpen: true, message: "A pickup request already exists for this date" });

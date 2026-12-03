@@ -181,7 +181,7 @@ let pickupLine = "  2. Add it to a pickup: node scripts/request-pickup.mjs --ord
 if (pickupPayload) {
   try {
     const { status, text } = await postPickupRequest({ baseUrl: DELHIVERY_BASE, token: DELHIVERY_TOKEN, payload: pickupPayload });
-    const outcome = interpretPickupResponse(status, text);
+    const outcome = interpretPickupResponse(status, text, pickupPayload);
     if (outcome.ok) {
       const line = pickupNoteLine(outcome);
       const { data: fresh } = await supabase.from("orders").select("delivery_notes").eq("id", order.id).maybeSingle();

@@ -68,8 +68,12 @@ function bodyMessage(body: unknown): string {
   return "";
 }
 
-/** Reads Delhivery's answer: the pickup on success, or why it was refused. */
-export function interpretPickupResponse(status: number, body: unknown): PickupOutcome {
+/**
+ * Reads Delhivery's answer: the pickup on success, or why it was refused. `requested` fills
+ * in the date, slot and location when the reply carries only the pickup id (it did on
+ * 2026-11-06: `{ pickup_id: 334830219 }` and nothing else).
+ */
+export function interpretPickupResponse(status: number, body: unknown, requested?: PickupRequestPayload): PickupOutcome {
   let parsed: unknown = body;
   if (typeof body === "string") {
     try {
@@ -84,9 +88,9 @@ export function interpretPickupResponse(status: number, body: unknown): PickupOu
       return {
         ok: true,
         pickupId: r.pickup_id,
-        time: r.pickup_time ?? PICKUP_TIME,
-        date: r.pickup_date ?? "",
-        location: r.pickup_location_name ?? "",
+        time: r.pickup_time || requested?.pickup_time || PICKUP_TIME,
+        date: r.pickup_date || requested?.pickup_date || "",
+        location: r.pickup_location_name || requested?.pickup_location || "",
       };
     }
     return { ok: false, alreadyOpen: false, message: "Delhivery returned no pickup id" };

@@ -119,6 +119,14 @@ describe("POST .../pickup", () => {
     expect(h.state.updates[0]).toMatchObject({ delivery_notes: "Pickup #118775 requested for 2026-11-06 14:00" });
   });
 
+  it("notes the requested date when Delhivery's reply carries only the pickup id", async () => {
+    h.state.pickupResult = { ok: true, data: { pickup_id: 334830219 } };
+    const res = await post();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ pickup_id: 334830219, date: "2026-11-06", time: "14:00:00", location: "CB-WH" });
+    expect(h.state.updates[0]).toMatchObject({ delivery_notes: "Pickup #334830219 requested for 2026-11-06 14:00" });
+  });
+
   it("takes a date and a count from the body and appends to existing notes", async () => {
     h.state.order = order({ delivery_notes: "Fragile" });
     h.state.pickupResult = { ok: true, data: { pickup_id: 5, pickup_time: "11:00:00", pickup_date: "2026-11-08", pickup_location_name: "CB-WH" } };

@@ -56,8 +56,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const result = await createPickupRequest(payload);
   const outcome = result.ok
-    ? interpretPickupResponse(200, result.data)
-    : interpretPickupResponse(result.statusCode ?? 0, result.error);
+    ? interpretPickupResponse(200, result.data, payload)
+    : interpretPickupResponse(result.statusCode ?? 0, result.error, payload);
 
   if (!outcome.ok) {
     if (outcome.alreadyOpen) {
