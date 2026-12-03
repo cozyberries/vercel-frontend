@@ -83,6 +83,7 @@ export default function ServicesClient() {
         open={viewing !== null}
         onOpenChange={(o) => !o && setViewing(null)}
         title="Invoice PDF"
+        wide
       >
         {viewing && (
           <>
