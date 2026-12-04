@@ -42,6 +42,14 @@ describe("delhiveryOrderIdFor", () => {
 });
 
 describe("planManifest", () => {
+  it("adds the area (locality) to the address line", () => {
+    const withArea = { ...order(), shipping_address: { ...order().shipping_address, area: "Paraipatti Road" } };
+    const plan = planManifest({ order: withArea, items, payments: upi, warehouseName: "Cozyberries" });
+    expect(plan.payload.shipments[0].add).toBe(
+      "33/9, maraignana nagar , yousufiya college opposite , paraipatti, Paraipatti Road"
+    );
+  });
+
   it("builds the same payload as the admin shipment route, with the re-ship order id", () => {
     const plan = planManifest({ order: order(), items, payments: upi, warehouseName: "Cozyberries" });
     expect(plan.delhiveryOrderId).toBe("ORD-20261024-084659-00514-R1");
@@ -51,7 +59,7 @@ describe("planManifest", () => {
           name: "Fahira",
           order: "ORD-20261024-084659-00514-R1",
           phone: "8189869691",
-          add: "33/9, maraignana nagar , yousufiya college opposite , paraipatti ",
+          add: "33/9, maraignana nagar , yousufiya college opposite , paraipatti",
           pin: 624002,
           city: "Dindigul",
           state: "Tamil Nadu",

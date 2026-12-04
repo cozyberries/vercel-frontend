@@ -144,6 +144,19 @@ describe("POST .../shipment", () => {
     expect(h.state.createCalls).toHaveLength(1);
   });
 
+  it("sends the area (locality) in the address line, so the courier sees the town", async () => {
+    h.state.order = deliveryOrder({
+      shipping_address: {
+        full_name: "Zubaitha", phone: "9043805681",
+        address_line_1: "17/14/3, BAK House, Near Ram Leela Hospital, Gandhi Nagar", area: "Batlagundu",
+        city: "Dindigul", state: "Tamil Nadu", postal_code: "624202", country: "India",
+      },
+    });
+    expect((await post()).status).toBe(200);
+    const shipments = (h.state.createCalls[0] as { shipments: Array<{ add: string }> }).shipments;
+    expect(shipments[0].add).toBe("17/14/3, BAK House, Near Ram Leela Hospital, Gandhi Nagar, Batlagundu");
+  });
+
   it("400 without a shipping address or warehouse name", async () => {
     h.state.order = deliveryOrder({ shipping_address: null });
     expect((await post()).status).toBe(400);

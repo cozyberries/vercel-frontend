@@ -8,6 +8,7 @@ import CacheService from "@/lib/services/cache";
 import { clearDashboardActions } from "@/lib/admin/dashboard-actions";
 import { createShipment, cancelShipment } from "@/lib/delhivery/client";
 import { isDelhiveryOrder } from "@/lib/delhivery/utils";
+import { shipmentAddressLine } from "@/lib/delhivery/address";
 import type { CreateShipmentRequest } from "@/lib/delhivery/types";
 
 type Row = Record<string, unknown>;
@@ -95,7 +96,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         name: (addr.full_name as string) || "Customer",
         order: (order.order_number as string) || id,
         phone: (addr.phone as string) || (order.customer_phone as string) || "",
-        add: [addr.address_line_1, addr.address_line_2].filter(Boolean).join(", "),
+        add: shipmentAddressLine(addr as { address_line_1?: string; address_line_2?: string; area?: string }),
         pin: parseInt((addr.postal_code as string) || "0", 10),
         city: (addr.city as string) || "",
         state: (addr.state as string) || "",

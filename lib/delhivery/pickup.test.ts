@@ -51,6 +51,22 @@ describe("interpretPickupResponse", () => {
     ).toEqual({ ok: true, pickupId: 118775, time: "14:00:00", date: "2026-11-06", location: "Cozyberries" });
   });
 
+  it("treats 201 Created as success (Delhivery answered a new request with 201 on 2026-12-04)", () => {
+    expect(
+      interpretPickupResponse(
+        201,
+        JSON.stringify({
+          client_name: "565da7-Cozyberries-do",
+          pickup_location_name: "Cozyberries",
+          incoming_center_name: "Bangalore_Dasarahalli_C",
+          pickup_time: "14:00:00",
+          pickup_date: "2026-12-04",
+          pickup_id: 341701281,
+        })
+      )
+    ).toEqual({ ok: true, pickupId: 341701281, time: "14:00:00", date: "2026-12-04", location: "Cozyberries" });
+  });
+
   it("falls back to the requested date and slot when Delhivery's reply omits them (it did on 2026-11-06)", () => {
     const requested = { pickup_time: "14:00:00", pickup_date: "2026-11-06", pickup_location: "Cozyberries", expected_package_count: 1 };
     expect(interpretPickupResponse(200, { pickup_id: 334830219 }, requested)).toEqual({

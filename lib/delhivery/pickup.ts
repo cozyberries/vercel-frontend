@@ -82,7 +82,9 @@ export function interpretPickupResponse(status: number, body: unknown, requested
       parsed = body;
     }
   }
-  if (status === 200 && parsed && typeof parsed === "object") {
+  // Any 2xx is a success: Delhivery answers a new pickup request with 201 Created
+  // (seen 2026-12-04), and the scripts pass its raw status straight through.
+  if (status >= 200 && status < 300 && parsed && typeof parsed === "object") {
     const r = parsed as PickupRequestResponse;
     if (typeof r.pickup_id === "number") {
       return {

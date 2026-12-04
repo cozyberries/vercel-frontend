@@ -2,6 +2,8 @@
 // built exactly as app/api/admin/orders/[id]/shipment/route.ts builds it, except that the
 // Delhivery order id can be the suffixed re-ship id recorded by scripts/reship-order.mjs.
 
+import { shipmentAddressLine } from "../../lib/delhivery/address.ts";
+
 const PAID_STATUSES = new Set(["payment_confirmed", "processing"]);
 
 /**
@@ -49,7 +51,7 @@ export function planManifest({ order, items, payments, warehouseName, weight = 5
         name: addr.full_name || "Customer",
         order: delhiveryOrderId,
         phone: addr.phone || order.customer_phone || "",
-        add: [addr.address_line_1, addr.address_line_2].filter(Boolean).join(", "),
+        add: shipmentAddressLine(addr),
         pin: parseInt(addr.postal_code || "0", 10),
         city: addr.city || "",
         state: addr.state || "",
