@@ -1,5 +1,17 @@
 import Link from "next/link";
-import { Package, MapPin, Heart, Percent, Bell, Sprout, LifeBuoy, ChevronRight } from "lucide-react";
+import {
+  Package,
+  MapPin,
+  Heart,
+  Percent,
+  Bell,
+  Sprout,
+  LifeBuoy,
+  ShieldCheck,
+  FileText,
+  ChevronRight,
+} from "lucide-react";
+import { PRIVACY_PATH, TERMS_PATH } from "@/lib/config/policies";
 import { getActiveOffer } from "@/lib/utils/discount";
 import { useAuth } from "@/components/supabase-auth-provider";
 import { useNotifications } from "@/hooks/useApiQueries";
@@ -12,6 +24,8 @@ const MENU_ITEMS = [
   { icon: Bell, label: "Notifications", href: "/notifications", unreadBadge: true },
   { icon: Sprout, label: "Our Story", href: "/about" },
   { icon: LifeBuoy, label: "Contact & Support", href: "/contact" },
+  { icon: ShieldCheck, label: "Privacy Policy", href: PRIVACY_PATH },
+  { icon: FileText, label: "Terms of Service", href: TERMS_PATH },
 ];
 
 export default function AccountMenuList() {

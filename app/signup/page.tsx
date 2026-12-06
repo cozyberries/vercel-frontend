@@ -32,6 +32,7 @@ import {
   OTP_EMAIL_KEY,
   OTP_INTENT_KEY,
 } from "@/lib/auth/otp-session";
+import LegalConsent from "@/components/legal/LegalConsent";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -336,9 +337,7 @@ export default function SignupPage() {
           </Button>
         </div>
 
-        <p className="mt-6 text-center text-xs text-cb-muted-fg">
-          By continuing you agree to CozyBerries&apos; Terms of Use and Privacy Policy.
-        </p>
+        <LegalConsent className="mt-6" />
         <p className="mt-2 text-center text-xs text-cb-muted-fg">
           Already have an account?{" "}
           <Link href={loginHref} className="font-medium text-cb-terracotta-deep hover:underline">

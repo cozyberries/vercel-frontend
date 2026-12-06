@@ -15,6 +15,7 @@ import {
   OTP_INTENT_KEY,
   type OtpIntent,
 } from "@/lib/auth/otp-session";
+import LegalConsent from "@/components/legal/LegalConsent";
 
 const CODE_LENGTH = 4;
 
@@ -281,9 +282,7 @@ export default function LoginVerifyPage() {
           </button>
         </form>
 
-        <p className="mt-6 text-center text-xs text-cb-muted-fg">
-          By continuing you agree to CozyBerries&apos; Terms of Use and Privacy Policy.
-        </p>
+        <LegalConsent className="mt-6" />
       </div>
     </div>
   );

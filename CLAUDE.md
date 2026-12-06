@@ -88,6 +88,7 @@ npm run db:test-rename-frock-categories  # 4 frock categories + titles renamed, 
 ```
 app/
   (public)    /  /products  /about  /register
+  /privacy  /terms           # Policy pages (static); both URLs are registered on the Google Auth Platform branding page
   (protected) /profile  /checkout  /complete-profile
   /payment/[orderId]         # Custom UPI payment flow
   /admin                     # Admin home: action counts (Redis 60s) + sales dashboard (Redis 300s per range)
@@ -272,6 +273,12 @@ app/
 - Pyjama slugs say the rib (2026-10-10): `pyjamas-with-rib-*` are the 0-3M/3-6M ones, `pyjamas-without-rib-*` 6-12M and up. Thirteen products were renamed that day (`lib/catalog/renamed-products.json`); old URLs 308 to the new slug, and old carts, wishlists and `?design=naugthy-nuts` links are re-keyed. Their 53 variant slugs and the 12 Naughty Nuts variants followed the same day (20261010140000): every variant slug is now `product-size-print`, and past orders' `order_items.sku` moved with them.
 - Photos are the `1_detail.webp` variants, cached by the page itself in Cache Storage `display-photos` (refreshed after 7 days). Do not replace this with a service-worker `CacheFirst` rule on `*_detail.webp`: that would pin product-detail images for every customer. The `/display` HTML is kept 30 days in the SW cache `display-page-${v}`.
 - Staff setup: open `https://cozyberries.in/display` on Wi-Fi → "Add to Home screen" / "Install app" → open **CozyBerries Display** → tap "Tap to start" once → set the device's screen timeout to "never" and exempt the browser from battery saver → leave it on Wi-Fi for a minute so all photos download (about 5 MB). After that it plays offline, resumes by itself after deploys, and reloads nightly at 4 am when online.
+
+### Policy pages (`/privacy`, `/terms`)
+- Added 2026-12-06 for the Google sign-in consent screen (Google Auth Platform → Branding takes the home page, privacy policy and terms URLs). Both are server components built from `components/legal/LegalPage.tsx`, so the whole text is in the HTML.
+- The storefront footer is switched off, and Google's branding review expects the home page to link to the privacy policy: `components/closing-blurb.tsx` carries the Privacy / Terms / Contact links, server-rendered. The account menu and the "By continuing you agree…" line on `/login`, `/login/verify` and `/signup` (`components/legal/LegalConsent.tsx`) link them too.
+- The rules the pages print live in `lib/config/policies.ts` (return window 7 days, refund 7 working days, "Ships in 2–4 days", last-updated date); the delivery charge and free-delivery threshold come from `lib/constants.ts`, contact details from `SOCIAL_CONTACTS` and `SELLER`. Bump `POLICIES_LAST_UPDATED` on any wording change.
+- The privacy policy's "Signing in with Google" section lists the Google user data received (name, email, profile picture, account id) and its use; a new outside service that receives customer data must be added to "Who we share it with". The returns wording was drafted without the owner's rule and awaits their edit.
 
 ### Path Aliases
 - `@/*` maps to project root (configured in `tsconfig.json`)
