@@ -13,6 +13,7 @@ import {
   serviceDetail,
   serviceInvoiceFilename,
   serviceMonthDates,
+  serviceOpensOn,
   serviceTax,
 } from "./rules";
 
@@ -46,11 +47,26 @@ describe("month helpers", () => {
 });
 
 describe("nextInvoiceable", () => {
-  it("is not open before month end", () => {
+  it("is not open before the month's last 7 days", () => {
     expect(nextInvoiceable("tax", "2026-12-02", seeded)).toMatchObject({
-      kind: "tax", month: "2026-12", invoiceNumber: "CBS/26-27/0004", invoiceDate: "2026-12-31", opensOn: "2026-12-31", open: false,
+      kind: "tax", month: "2026-12", invoiceNumber: "CBS/26-27/0004", invoiceDate: "2026-12-31", opensOn: "2026-12-25", open: false,
       taxablePaise: 15000000, title: "Reflexity AI – Architecture and Development",
     });
+    expect(nextInvoiceable("tax", "2026-12-24", seeded)).toMatchObject({ month: "2026-12", open: false });
+  });
+  it("opens 6 days before the last day, still dated the last day", () => {
+    for (const kind of ["tax", "reimbursement"] as const) {
+      expect(nextInvoiceable(kind, "2026-12-25", seeded)).toMatchObject({
+        month: "2026-12", open: true, opensOn: "2026-12-25", invoiceDate: "2026-12-31", periodTo: "2026-12-31",
+      });
+    }
+    expect(nextInvoiceable("tax", "2026-12-30", seeded)).toMatchObject({ month: "2026-12", open: true, invoiceDate: "2026-12-31" });
+  });
+  it("serviceOpensOn follows the month's length", () => {
+    expect(serviceOpensOn("2026-12")).toBe("2026-12-25");
+    expect(serviceOpensOn("2026-11")).toBe("2026-11-24");
+    expect(serviceOpensOn("2027-02")).toBe("2027-02-22");
+    expect(serviceOpensOn("2028-02")).toBe("2028-02-23");
   });
   it("reimbursement defaults", () => {
     expect(nextInvoiceable("reimbursement", "2026-12-31", seeded)).toMatchObject({
@@ -63,7 +79,7 @@ describe("nextInvoiceable", () => {
   });
   it("keeps the previous month open until the 11th", () => {
     expect(nextInvoiceable("tax", "2027-01-10", seeded)).toMatchObject({ month: "2026-12", open: true });
-    expect(nextInvoiceable("tax", "2027-01-11", seeded)).toMatchObject({ month: "2027-01", open: false, opensOn: "2027-01-31" });
+    expect(nextInvoiceable("tax", "2027-01-11", seeded)).toMatchObject({ month: "2027-01", open: false, opensOn: "2027-01-25" });
   });
   it("picks the earliest uninvoiced open month per kind", () => {
     const taxOnly = seeded.filter((r) => !(r.kind === "tax" && r.serviceMonth === "2026-11"));

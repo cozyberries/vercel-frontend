@@ -9,7 +9,7 @@ export function serviceRpcError(message: string): { status: number; error: strin
     case "BAD_BUYER_STATE":
       return { status: 500, error: "Cellstrat's state has changed: the invoice needs IGST. Ask before issuing." };
     case "NOT_YET":
-      return { status: 409, error: "That month can be invoiced from its last day" };
+      return { status: 409, error: "That month can't be invoiced until its last 7 days" };
     case "CLOSED_MONTH":
       return { status: 400, error: "That month is closed for GST (GSTR-1 is due on the 11th). Ask your CA." };
     case "ALREADY_INVOICED":

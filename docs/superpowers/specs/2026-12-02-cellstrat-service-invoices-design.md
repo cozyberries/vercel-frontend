@@ -124,6 +124,11 @@ SQL tests: `npm run db:test-service-invoices` (rolled back), in the style of `db
 
 ### Dating rule
 
+**Changed 2026-12-30 (owner's decision, migration 20261230120000):** a month can be invoiced from 6 days
+before its last day (its last 7 days), not only from the last day; the invoice date and the period end
+stay the last day. Where this spec says "from its last day" or "has not reached its last day", read
+"from 6 days before its last day".
+
 The invoice date is the last day of the service month. A month can be invoiced from its last day
 (IST) until 00:00 IST on the 11th of the next month (`firstOpenDay()` in `lib/retail/dates.ts`).
 _Builder/owner call (minor):_ after that the month is closed and the issue function refuses it; the

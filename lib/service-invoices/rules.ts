@@ -47,6 +47,15 @@ export function serviceMonthDates(month: string) {
   };
 }
 
+/** A month can be invoiced in its last 7 days (the last day included); the invoice is still dated the last day. */
+export const SERVICE_ISSUE_WINDOW_DAYS = 7;
+
+/** First day a service month can be invoiced: 6 days before its last day (SQL: `v_last - 6`). */
+export function serviceOpensOn(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 1 - SERVICE_ISSUE_WINDOW_DAYS)).toISOString().slice(0, 10);
+}
+
 export function serviceDetail(month: string): string {
   return `${SERVICE_SAC_DESCRIPTION} for ${longMonth(month)}`;
 }
@@ -95,13 +104,14 @@ export function nextInvoiceable(
     if (month > current) return null;
     const dates = serviceMonthDates(month);
     if (!invoiced.has(month) && dates.invoiceDate >= floor) {
+      const opensOn = serviceOpensOn(month);
       return {
         kind,
         month,
         invoiceNumber: nextNumber(series, dates.invoiceDate, numbers),
         ...dates,
-        opensOn: dates.invoiceDate,
-        open: today >= dates.invoiceDate,
+        opensOn,
+        open: today >= opensOn,
         title: kind === "tax" ? SERVICE_TITLE : REIMBURSEMENT_TITLE,
         detail: kind === "tax" ? serviceDetail(month) : reimbursementDetail(month),
         taxablePaise: kind === "tax" ? SERVICE_TAXABLE_PAISE : 0,

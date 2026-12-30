@@ -17,7 +17,7 @@ const bad = (error: string, status = 400) => NextResponse.json({ error }, { stat
 
 /**
  * A "DRAFT" PDF of what the admin is about to issue. Never writes and never calls an issue
- * function; the month need not be open yet, so the amounts can be checked before the last day.
+ * function; the month need not be open yet, so the amounts can be checked before its last 7 days.
  */
 export async function POST(request: NextRequest) {
   const gate = await requireAdmin();

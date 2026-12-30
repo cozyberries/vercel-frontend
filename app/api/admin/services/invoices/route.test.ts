@@ -147,7 +147,7 @@ describe("POST /api/admin/services/invoices", () => {
 
   it.each([
     ["ALREADY_INVOICED", 409, "That month is already invoiced"],
-    ["NOT_YET", 409, "That month can be invoiced from its last day"],
+    ["NOT_YET", 409, "That month can't be invoiced until its last 7 days"],
     ["CLOSED_MONTH", 400, "That month is closed for GST (GSTR-1 is due on the 11th). Ask your CA."],
     ["TOO_LATE", 409, "That month is closed for GST (GSTR-1 is due on the 11th). A credit note is needed: ask your CA."],
     ["WHATEVER", 500, "Couldn't save"],

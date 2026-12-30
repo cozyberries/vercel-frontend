@@ -161,6 +161,11 @@ select 'migration_idempotent',
        (select count(*) from public.service_invoices) = 6 and (select count(*) from public.service_invoice_items) = 7,
        format('invoices=%s items=%s', (select count(*) from public.service_invoices), (select count(*) from public.service_invoice_items));
 
+-- Then the last-week migration, as in production. It only replaces the two issue
+-- functions, and it has to come after every load of the series migration, which
+-- would put the last-day-only rule back.
+\ir ../../supabase/migrations/20261230120000_service_invoice_last_week.sql
+
 -- Issue ----------------------------------------------------------------------
 do $$
 declare v jsonb := '[]'; r public.service_invoices;
@@ -199,8 +204,10 @@ end $$;
 do $$
 declare v jsonb := '[]'; e text;
 begin
-  e := pg_temp.issue_err('2026-12', 15000000, '2026-12-30');
-  v := v || pg_temp.r('not_yet_before_last_day', e = 'NOT_YET', coalesce(e, 'accepted'));
+  e := pg_temp.issue_err('2026-12', 15000000, '2026-12-24');
+  v := v || pg_temp.r('not_yet_before_last_7_days', e = 'NOT_YET', coalesce(e, 'accepted'));
+  e := pg_temp.issue_err('2027-02', 15000000, '2027-02-21');
+  v := v || pg_temp.r('not_yet_before_last_7_days_february', e = 'NOT_YET', coalesce(e, 'accepted'));
 
   e := pg_temp.issue_err('2026-12', 15000000, '2027-01-11');
   v := v || pg_temp.r('closed_month_from_the_11th', e = 'CLOSED_MONTH', coalesce(e, 'accepted'));
@@ -327,12 +334,31 @@ begin
   insert into t_result values ('reimb_bad_buyer_state', e = 'BAD_BUYER_STATE', coalesce(e, 'accepted'));
   e := pg_temp.reimb_err('2026-13', pg_temp.items(), '2026-12-31');
   insert into t_result values ('reimb_bad_month', e = 'BAD_MONTH', coalesce(e, 'accepted'));
-  e := pg_temp.reimb_err('2026-12', pg_temp.items(), '2026-12-30');
+  e := pg_temp.reimb_err('2026-12', pg_temp.items(), '2026-12-24');
   insert into t_result values ('reimb_not_yet', e = 'NOT_YET', coalesce(e, 'accepted'));
   e := pg_temp.reimb_err('2026-12', pg_temp.items(), '2027-01-11');
   insert into t_result values ('reimb_closed_month_from_the_11th', e = 'CLOSED_MONTH', coalesce(e, 'accepted'));
   e := pg_temp.reimb_err('2026-11', pg_temp.items(), '2026-11-30');
   insert into t_result values ('reimb_already_invoiced_november', e = 'ALREADY_INVOICED', coalesce(e, 'accepted'));
+end $$;
+
+-- Early issue: any of the month's last 7 days, still dated the last day ---------
+do $$
+declare v jsonb := '[]'; r public.service_invoices;
+begin
+  r := public.service_invoice_issue('2026-12', 15000000, 'Reflexity AI', 'Technical services', pg_temp.buyer(), gen_random_uuid(), '2026-12-25');
+  v := v || pg_temp.r('early_issue_dated_last_day',
+    r.invoice_date = date '2026-12-31' and r.period_from = date '2026-12-01' and r.period_to = date '2026-12-31',
+    format('%s %s..%s', r.invoice_date, r.period_from, r.period_to));
+  v := v || pg_temp.r('early_issue_number', r.invoice_number = 'CBS/26-27/0004', r.invoice_number);
+  r := public.service_reimbursement_issue('2026-12', pg_temp.items(), pg_temp.buyer(), gen_random_uuid(), '2026-12-25');
+  v := v || pg_temp.r('reimb_early_issue_dated_last_day',
+    r.invoice_date = date '2026-12-31' and r.invoice_number = 'CBE/26-27/0004',
+    format('%s %s', r.invoice_date, r.invoice_number));
+  raise exception 'case_rollback';
+exception when others then
+  if sqlerrm <> 'case_rollback' then v := v || pg_temp.r('early_issue', false, sqlerrm); end if;
+  insert into t_result select x ->> 'name', (x ->> 'ok')::boolean, x ->> 'reason' from jsonb_array_elements(v) x;
 end $$;
 
 do $$
